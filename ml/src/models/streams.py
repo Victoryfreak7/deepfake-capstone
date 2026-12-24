@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import timm
 import torch
 from torch import nn
 from torchvision.models import ViT_B_16_Weights, vit_b_16
@@ -71,6 +72,31 @@ class PretrainedViTB16FrameEncoder(nn.Module):
         return self.proj(feats)
 
 
+class TimmViTFrameEncoder(nn.Module):
+    """Compact timm ViT frame encoder (e.g. vit_tiny_patch16_224) projected only when needed."""
+
+    def __init__(
+        self,
+        model_name: str = "vit_tiny_patch16_224",
+        embed_dim: int = 192,
+        pretrained: bool = True,
+        image_size: int = 224,
+    ) -> None:
+        super().__init__()
+        self.backbone = timm.create_model(
+            model_name,
+            pretrained=pretrained,
+            num_classes=0,
+            img_size=image_size,
+        )
+        backbone_dim = int(self.backbone.num_features)
+        self.proj = nn.Linear(backbone_dim, embed_dim) if backbone_dim != embed_dim else nn.Identity()
+
+    def forward(self, frames: torch.Tensor) -> torch.Tensor:
+        feats = self.backbone(frames)
+        return self.proj(feats)
+
+
 class TemporalTransformer(nn.Module):
     def __init__(
         self,
@@ -122,6 +148,13 @@ class VideoStreamEncoder(nn.Module):
             self.frame_encoder: nn.Module = PretrainedViTB16FrameEncoder(
                 embed_dim=embed_dim,
                 pretrained=pretrained,
+            )
+        elif backbone in {"vit_tiny_patch16_224", "vit_small_patch16_224"}:
+            self.frame_encoder = TimmViTFrameEncoder(
+                model_name=backbone,
+                embed_dim=embed_dim,
+                pretrained=pretrained,
+                image_size=image_size,
             )
         elif backbone == "patch_vit":
             self.frame_encoder = FrameViTEncoder(

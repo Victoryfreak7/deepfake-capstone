@@ -12,7 +12,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
-from ml.src.config import AppMLConfig, load_config
+from ml.src.config import AppMLConfig, ModelConfig, load_config
 from ml.src.data.dataset import build_dataloaders, compute_pos_weight
 from ml.src.data.make_splits import ManifestRow, load_manifest, validate_manifest_no_leakage
 from ml.src.evaluation.metrics import (
@@ -34,6 +34,28 @@ def _resolve_device() -> torch.device:
 
 def _cuda_amp_enabled(cfg: AppMLConfig, device: torch.device) -> bool:
     return bool(cfg.training.amp and device.type == "cuda")
+
+
+def _build_vtt_optimizer(
+    model: DualStreamVTT,
+    model_cfg: ModelConfig,
+    lr: float,
+    weight_decay: float,
+) -> torch.optim.AdamW:
+    """Use 0.1x learning rate for pretrained appearance frame-encoder weights."""
+    if model_cfg.pretrained_appearance and model.appearance_stream is not None:
+        backbone_params = [p for p in model.appearance_stream.frame_encoder.parameters() if p.requires_grad]
+        backbone_ids = {id(p) for p in backbone_params}
+        head_params = [p for p in model.parameters() if p.requires_grad and id(p) not in backbone_ids]
+        param_groups = []
+        if backbone_params:
+            param_groups.append({"params": backbone_params, "lr": lr * 0.1})
+        if head_params:
+            param_groups.append({"params": head_params, "lr": lr})
+        return torch.optim.AdamW(param_groups, lr=lr, weight_decay=weight_decay)
+
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    return torch.optim.AdamW(trainable, lr=lr, weight_decay=weight_decay)
 
 
 def _evaluate_vtt(
@@ -120,6 +142,7 @@ def run_vtt_training(
     use_amp = _cuda_amp_enabled(cfg, device)
     print(
         f"[vtt:{model_cfg.mode}][seed={used_seed}] Training on device={device} (amp={use_amp}, "
+        f"backbone={model_cfg.appearance_backbone}, pretrained={model_cfg.pretrained_appearance}, "
         f"train={len(train_rows)}, val={len(val_rows)}, test={len(test_rows)})",
         flush=True,
     )
@@ -131,8 +154,9 @@ def run_vtt_training(
 
     pos_weight = compute_pos_weight(train_rows) if cfg.training.use_class_weights else 1.0
     criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight], device=device))
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
+    optimizer = _build_vtt_optimizer(
+        model=model,
+        model_cfg=model_cfg,
         lr=cfg.training.learning_rate,
         weight_decay=cfg.training.weight_decay,
     )
@@ -165,6 +189,9 @@ def run_vtt_training(
                     aux_loss = criterion(app_logits, y_v) + criterion(mot_logits, y_v)
                     loss = loss + model_cfg.aux_loss_weight * aux_loss
             scaler.scale(loss).backward()
+            if use_amp:
+                scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             scaler.step(optimizer)
             scaler.update()
             running_loss += float(loss.item()) * y_v.size(0)

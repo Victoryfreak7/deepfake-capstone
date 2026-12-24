@@ -17,8 +17,8 @@ from ml.src.models.vtt_detector import DualStreamVTT
 from ml.src.training.run_ablations import summarize_ablation_runs
 from ml.src.training.train_baseline import _cuda_amp_enabled as _baseline_amp_enabled
 from ml.src.training.train_baseline import run_baseline_training
+from ml.src.training.train_vtt import _build_vtt_optimizer, run_vtt_training
 from ml.src.training.train_vtt import _cuda_amp_enabled as _vtt_amp_enabled
-from ml.src.training.train_vtt import run_vtt_training
 
 
 def _write_synthetic_face_video(path: Path, is_fake: bool, num_frames: int = 16) -> None:
@@ -232,3 +232,132 @@ def test_cuda_amp_wiring_and_cpu_safety(tmp_path: Path, monkeypatch) -> None:
     assert all(dev == "cuda" and enabled is False for dev, enabled in scaler_calls)
     assert len(autocast_calls) > 0
     assert all(dev == "cuda" and enabled is False for dev, enabled in autocast_calls)
+
+
+def test_timm_vit_tiny_and_small_forward_backward() -> None:
+    cfg_tiny = ModelConfig(
+        mode="fused",
+        appearance_backbone="vit_tiny_patch16_224",
+        pretrained_appearance=False,
+        embed_dim=192,
+        patch_size=16,
+        spatial_depth=1,
+        temporal_depth=1,
+        num_heads=3,
+    )
+    model_tiny = DualStreamVTT(cfg_tiny, image_size=64, num_frames=4)
+    assert model_tiny.appearance_stream is not None
+    assert isinstance(model_tiny.appearance_stream.frame_encoder.proj, torch.nn.Identity)
+
+    app = torch.randn(2, 4, 3, 64, 64)
+    res = torch.randn(2, 4, 3, 64, 64)
+    logits, app_logits, mot_logits, weights = model_tiny(app, res)
+    assert logits.shape == (2,)
+    assert app_logits.shape == (2,)
+    assert mot_logits.shape == (2,)
+    assert weights.shape == (2, 2)
+
+    loss = logits.sum() + app_logits.sum() + mot_logits.sum()
+    loss.backward()
+    first_backbone_param = next(model_tiny.appearance_stream.frame_encoder.parameters())
+    assert first_backbone_param.grad is not None
+
+    cfg_small = replace(cfg_tiny, appearance_backbone="vit_small_patch16_224", embed_dim=192)
+    model_small = DualStreamVTT(cfg_small, image_size=64, num_frames=4)
+    assert model_small.appearance_stream is not None
+    assert isinstance(model_small.appearance_stream.frame_encoder.proj, torch.nn.Linear)
+    s_logits, _, _, _ = model_small(app, res)
+    assert s_logits.shape == (2,)
+
+
+def test_vtt_differential_optimizer_lr_and_grad_clipping(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+
+    mcfg = ModelConfig(
+        mode="fused",
+        appearance_backbone="vit_tiny_patch16_224",
+        pretrained_appearance=False,
+        embed_dim=192,
+        patch_size=16,
+        spatial_depth=1,
+        temporal_depth=1,
+        num_heads=3,
+    )
+    model = DualStreamVTT(mcfg, image_size=64, num_frames=4)
+    assert model.appearance_stream is not None
+
+    # Pretrained=True splits frame_encoder (0.1 * lr) vs remaining modules (1.0 * lr)
+    opt_pre = _build_vtt_optimizer(
+        model,
+        replace(mcfg, pretrained_appearance=True),
+        lr=2e-4,
+        weight_decay=1e-4,
+    )
+    assert len(opt_pre.param_groups) == 2
+    assert opt_pre.param_groups[0]["lr"] == pytest.approx(2e-5)
+    assert opt_pre.param_groups[1]["lr"] == pytest.approx(2e-4)
+
+    expected_backbone = {id(p) for p in model.appearance_stream.frame_encoder.parameters() if p.requires_grad}
+    group0_ids = {id(p) for p in opt_pre.param_groups[0]["params"]}
+    group1_ids = {id(p) for p in opt_pre.param_groups[1]["params"]}
+    all_trainable = {id(p) for p in model.parameters() if p.requires_grad}
+    assert group0_ids == expected_backbone
+    assert group0_ids.isdisjoint(group1_ids)
+    assert (group0_ids | group1_ids) == all_trainable
+
+    # Pretrained=False keeps a single LR group
+    opt_scratch = _build_vtt_optimizer(model, mcfg, lr=2e-4, weight_decay=1e-4)
+    assert len(opt_scratch.param_groups) == 1
+    assert opt_scratch.param_groups[0]["lr"] == pytest.approx(2e-4)
+
+    # motion_only with pretrained_appearance=True handles appearance_stream=None cleanly
+    motion_model = DualStreamVTT(replace(mcfg, mode="motion_only", pretrained_appearance=True), image_size=64, num_frames=4)
+    opt_motion = _build_vtt_optimizer(motion_model, motion_model.config, lr=2e-4, weight_decay=1e-4)
+    assert len(opt_motion.param_groups) == 1
+
+    # Verify gradient norm clipping (max_norm=1.0) executes during training loop
+    clip_norms: List[float] = []
+    orig_clip = torch.nn.utils.clip_grad_norm_
+
+    def spy_clip(parameters, max_norm: float, *args, **kwargs):
+        clip_norms.append(float(max_norm))
+        return orig_clip(parameters, max_norm, *args, **kwargs)
+
+    monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", spy_clip)
+    rows: List[ManifestRow] = []
+    for split, start_idx in [("train", 0), ("val", 2), ("test", 4)]:
+        for offset in range(2):
+            idx = start_idx + offset
+            vp = tmp_path / f"clip_{idx}.mp4"
+            _write_synthetic_face_video(vp, is_fake=bool(offset % 2), num_frames=4)
+            rows.append(ManifestRow(str(vp), "dfdc", offset % 2, f"clip_src_{idx}", split))
+
+    def fake_extract(video_path, num_frames=4, image_size=64, **_kwargs):
+        base = np.full((num_frames, image_size, image_size, 3), 0.4, dtype=np.float32)
+        return ClipExtractionResult(base, np.zeros_like(base), True, num_frames, num_frames, 0.0, 0.4)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+    cfg = AppMLConfig(
+        preprocessing=PreprocessingConfig(num_frames=4, image_size=64),
+        model=ModelConfig(
+            mode="fused",
+            appearance_backbone="patch_vit",
+            pretrained_appearance=True,
+            embed_dim=32,
+            patch_size=16,
+            spatial_depth=1,
+            temporal_depth=1,
+            num_heads=2,
+        ),
+        training=TrainConfig(epochs=1, batch_size=2, num_workers=0),
+    )
+    run_vtt_training(
+        cfg,
+        rows=rows,
+        output_json=tmp_path / "clip_vtt.json",
+        checkpoint_path=tmp_path / "clip_vtt.pt",
+        mode="fused",
+        seed=42,
+    )
+    assert clip_norms == [1.0]
