@@ -1,0 +1,254 @@
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence
+
+import numpy as np
+import onnxruntime as ort
+
+from ml.src.data.face_detection import HaarFaceDetector, build_face_detector
+from ml.src.data.preprocessing import apply_imagenet_norm, extract_overlapping_clips
+from ml.src.evaluation.metrics import compute_classification_metrics
+
+
+@dataclass
+class InferenceSegment:
+    start_sec: float
+    end_sec: float
+    score: float
+    appearance_score: float
+    motion_score: float
+
+
+@dataclass
+class InferenceOutput:
+    model_version: str
+    status: str  # "ok" or "no_face"
+    verdict: str  # "likely_manipulated" | "uncertain" | "likely_authentic" | "no_face"
+    probability: Optional[float]
+    stream_scores: Dict[str, Optional[float]]
+    segments: List[Dict[str, float]]
+    metadata: Dict[str, object]
+
+    def to_dict(self) -> Dict[str, object]:
+        return asdict(self)
+
+
+def _sigmoid(x: float) -> float:
+    x_clamped = max(-50.0, min(50.0, float(x)))
+    return 1.0 / (1.0 + math.exp(-x_clamped))
+
+
+def aggregate_clip_scores(
+    scores: Sequence[float],
+    method: str = "top_k_mean",
+    top_k_fraction: float = 0.25,
+) -> float:
+    """Combine overlapping clip fake probabilities into a single video probability."""
+    if not scores:
+        raise ValueError("Cannot aggregate empty clip scores.")
+    arr = np.sort(np.asarray(scores, dtype=np.float64))[::-1]
+    if method == "max":
+        return float(arr[0])
+    if method == "mean":
+        return float(arr.mean())
+    if method == "top_k_mean":
+        k = max(1, int(math.ceil(len(arr) * max(0.01, min(1.0, top_k_fraction)))))
+        return float(arr[:k].mean())
+    raise ValueError(f"Unsupported clip aggregation method: {method}")
+
+
+def evaluate_clip_aggregation_on_validation(
+    clip_scores_by_video: Dict[str, List[float]],
+    labels_by_video: Dict[str, int],
+    threshold: float = 0.5,
+) -> Dict[str, Dict[str, float]]:
+    """Compare clip aggregation strategies on validation videos."""
+    methods = ("mean", "max", "top_k_mean")
+    report: Dict[str, Dict[str, float]] = {}
+    video_ids = sorted(clip_scores_by_video.keys())
+    y_true = np.array([labels_by_video[vid] for vid in video_ids], dtype=np.int32)
+    for method in methods:
+        y_prob = np.array(
+            [aggregate_clip_scores(clip_scores_by_video[vid], method=method) for vid in video_ids],
+            dtype=np.float64,
+        )
+        m = compute_classification_metrics(y_true, y_prob, threshold=threshold)
+        report[method] = {"roc_auc": m.roc_auc, "f1": m.f1, "recall": m.recall, "specificity": m.specificity}
+    return report
+
+
+def classify_verdict(
+    probability: float,
+    threshold: float = 0.5,
+    uncertain_low: float = 0.35,
+    uncertain_high: float = 0.65,
+) -> str:
+    if uncertain_low < uncertain_high and uncertain_low <= probability <= uncertain_high:
+        return "uncertain"
+    if probability >= threshold:
+        return "likely_manipulated"
+    return "likely_authentic"
+
+
+class ONNXDeepfakeEngine:
+    """
+    CPU-friendly ONNX Runtime inference engine scoring overlapping 16-frame clips.
+    """
+
+    def __init__(
+        self,
+        onnx_path: str | Path,
+        model_version: str = "vtt-v1",
+        num_frames: int = 16,
+        stride: int = 8,
+        image_size: int = 224,
+        face_margin: float = 0.15,
+        min_detected_frames: int = 1,
+        threshold: float = 0.5,
+        temperature: float = 1.0,
+        clip_aggregation: str = "top_k_mean",
+        top_k_fraction: float = 0.25,
+        uncertain_low: float = 0.35,
+        uncertain_high: float = 0.65,
+        detector: Optional[HaarFaceDetector] = None,
+    ) -> None:
+        self.onnx_path = Path(onnx_path)
+        if not self.onnx_path.exists():
+            raise FileNotFoundError(f"ONNX model not found at: {self.onnx_path}")
+
+        sess_opts = ort.SessionOptions()
+        sess_opts.intra_op_num_threads = 2
+        sess_opts.inter_op_num_threads = 1
+        self.session = ort.InferenceSession(
+            str(self.onnx_path),
+            sess_options=sess_opts,
+            providers=["CPUExecutionProvider"],
+        )
+        self.model_version = model_version
+        self.num_frames = num_frames
+        self.stride = stride
+        self.image_size = image_size
+        self.face_margin = face_margin
+        self.min_detected_frames = min_detected_frames
+        self.threshold = threshold
+        self.temperature = max(1e-3, float(temperature))
+        self.clip_aggregation = clip_aggregation
+        self.top_k_fraction = top_k_fraction
+        self.uncertain_low = uncertain_low
+        self.uncertain_high = uncertain_high
+        self.detector = detector or build_face_detector("haar")
+
+    def score_tensors(self, appearance_nchw: np.ndarray, residual_nchw: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        outputs = self.session.run(
+            None,
+            {
+                "appearance": appearance_nchw.astype(np.float32),
+                "residual": residual_nchw.astype(np.float32),
+            },
+        )
+        logits, app_logits, mot_logits, fusion_weights = outputs
+        return (
+            np.asarray(logits, dtype=np.float64),
+            np.asarray(app_logits, dtype=np.float64),
+            np.asarray(mot_logits, dtype=np.float64),
+            np.asarray(fusion_weights, dtype=np.float64),
+        )
+
+    def predict_video(self, video_path: str | Path) -> Dict[str, object]:
+        clips = extract_overlapping_clips(
+            video_path=video_path,
+            num_frames=self.num_frames,
+            stride=self.stride,
+            image_size=self.image_size,
+            face_margin=self.face_margin,
+            min_detected_frames=self.min_detected_frames,
+            detector=self.detector,
+        )
+
+        valid_clips = [c for c in clips if c.face_detected and c.appearance is not None and c.residual is not None]
+        if not valid_clips:
+            return InferenceOutput(
+                model_version=self.model_version,
+                status="no_face",
+                verdict="no_face",
+                probability=None,
+                stream_scores={"appearance": None, "motion": None},
+                segments=[],
+                metadata={
+                    "total_clips": len(clips),
+                    "face_detected_clips": 0,
+                    "clip_aggregation": self.clip_aggregation,
+                    "threshold": self.threshold,
+                    "temperature": self.temperature,
+                },
+            ).to_dict()
+
+        app_batch = np.stack(
+            [np.transpose(apply_imagenet_norm(c.appearance), (0, 3, 1, 2)) for c in valid_clips],
+            axis=0,
+        ).astype(np.float32)
+        res_batch = np.stack(
+            [np.transpose(c.residual, (0, 3, 1, 2)) for c in valid_clips],
+            axis=0,
+        ).astype(np.float32)
+
+        logits, app_logits, mot_logits, _weights = self.score_tensors(app_batch, res_batch)
+        clip_probs = [_sigmoid(float(l_val) / self.temperature) for l_val in logits]
+        app_probs = [_sigmoid(float(l_val) / self.temperature) for l_val in app_logits]
+        mot_probs = [_sigmoid(float(l_val) / self.temperature) for l_val in mot_logits]
+
+        video_prob = aggregate_clip_scores(
+            clip_probs,
+            method=self.clip_aggregation,
+            top_k_fraction=self.top_k_fraction,
+        )
+        agg_app = aggregate_clip_scores(
+            app_probs,
+            method=self.clip_aggregation,
+            top_k_fraction=self.top_k_fraction,
+        )
+        agg_mot = aggregate_clip_scores(
+            mot_probs,
+            method=self.clip_aggregation,
+            top_k_fraction=self.top_k_fraction,
+        )
+
+        segments = [
+            {
+                "start_sec": round(float(c.start_sec), 3),
+                "end_sec": round(float(c.end_sec), 3),
+                "score": round(float(p), 4),
+                "appearance_score": round(float(ap), 4),
+                "motion_score": round(float(mp), 4),
+            }
+            for c, p, ap, mp in zip(valid_clips, clip_probs, app_probs, mot_probs)
+        ]
+
+        verdict = classify_verdict(
+            probability=video_prob,
+            threshold=self.threshold,
+            uncertain_low=self.uncertain_low,
+            uncertain_high=self.uncertain_high,
+        )
+
+        return InferenceOutput(
+            model_version=self.model_version,
+            status="ok",
+            verdict=verdict,
+            probability=round(float(video_prob), 4),
+            stream_scores={
+                "appearance": round(float(agg_app), 4),
+                "motion": round(float(agg_mot), 4),
+            },
+            segments=segments,
+            metadata={
+                "total_clips": len(clips),
+                "face_detected_clips": len(valid_clips),
+                "clip_aggregation": self.clip_aggregation,
+                "threshold": self.threshold,
+                "temperature": self.temperature,
+            },
+        ).to_dict()

@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+:where(a:any-link, button, input, select, textarea):focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+input:user-invalid {
+  border-color: #fb7185;
+}
+
+progress.upload-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  height: 0.65rem;
+  width: 100%;
+  background-color: #1e293b;
+}
+
+progress.upload-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.upload-progress::-webkit-progress-value {
+  background: #38bdf8;
+  border-radius: 9999px;
+  transition: inline-size 0.2s ease;
+}
+
+progress.upload-progress::-moz-progress-bar {
+  background: #38bdf8;
+  border-radius: 9999px;
+  transition: inline-size 0.2s ease;
+}

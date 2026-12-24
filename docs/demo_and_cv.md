@@ -1,0 +1,14 @@
+# Demo Script & Grounded CV Bullets
+
+> **Rule:** Every metric in your CV bullets, report, and demo must come strictly from saved JSON files in `ml/results/` after running the pipeline on your GPU environment. Placeholders below mark metrics that have **not** been generated yet.
+
+## 1. 90-Second Demo Script (Consented Clips Only)
+- **0:00–0:15 (Problem & Honest Framing):** "Deepfake detectors often overfit to single-frame artifacts or leak identities across random video splits. I built a reproducible dual-stream Vision-Temporal Transformer pipeline and a private queued screening web app whose predictions are framed strictly as statistical evidence, never forensic proof."
+- **0:15–0:35 (Sign-in, Consent & Hostile Upload Guard):** Sign into the React demo, show the explicit consent checkbox, upload a short consented `.mp4` clip directly to private object storage via a size-bounded presigned POST, and note that raw uploads are checked by magic bytes and `ffprobe` (`<=60s`, `<=1080p`, `<=60fps`) inside a non-root worker before decoding.
+- **0:35–0:65 (Results, Stream Scores & Clickable Timeline):** Show the completed result card with careful wording (`Likely Manipulated` / `Likely Authentic` / `Uncertain`), overall probability, Appearance vs. Residual-Motion stream scores, clickable timestamp segments that seek the private video player, and the schema-validated plain-language summary citing exact returned timestamps.
+- **0:65–0:90 (Failure Modes, Deletion & ML Rigor):** Briefly highlight the `no_face` handling on a blank clip, click `Delete Upload & Result` to show immediate cleanup of storage + DB records, and mention the leakage-free splits, 3-seed ablations, cross-dataset drop evaluation, and ffmpeg robustness suite.
+
+## 2. CV Bullet Templates (Populate Only From `ml/results/*.json`)
+- Built a leakage-resistant deepfake video detection pipeline (`PyTorch`, `ONNX Runtime`) grouping FaceForensics++ official splits and DFDC `original` identities, comparing an EfficientNet-B0 baseline (`[baseline.json: test_metrics.roc_auc]` ROC-AUC) against 3-seed ablations of a dual-stream ViT + residual-motion transformer (`[ablation.json: summary.fused.roc_auc.mean]` ± `[std]` ROC-AUC).
+- Evaluated domain generalization and robustness by testing FF++-trained models zero-shot on Celeb-DF v2 (`[cross_dataset.json: vtt_fused.drop.roc_auc]` ROC-AUC shift) and benchmarking `ffmpeg` compression/resolution degradations plus validation temperature scaling (`[calibration.json: test_ece_before]` -> `[test_ece_after]` ECE).
+- Engineered a secure async inference service (`FastAPI`, `PostgreSQL`, `Redis/RQ`, `MinIO/S3`, `React/TypeScript`) with magic-byte + `ffprobe` upload validation, non-root ONNX worker (`[onnx_benchmark.json: int8_benchmark.profiles.15s_clip_batch.p95_ms]` ms CPU p95), 24-hour auto-expiry, and grounded output validation.

@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+
+FROM python:3.12-slim AS builder
+WORKDIR /build
+RUN pip install --no-cache-dir --upgrade pip
+COPY backend/requirements.txt /build/requirements.txt
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r /build/requirements.txt
+
+FROM python:3.12-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 libmagic1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 10002 worker \
+    && useradd --uid 10002 --gid 10002 --create-home --shell /usr/sbin/nologin worker
+
+WORKDIR /app
+COPY --from=builder /wheels /wheels
+RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
+
+COPY backend /app/backend
+COPY ml/__init__.py /app/ml/__init__.py
+COPY ml/src /app/ml/src
+COPY configs /app/configs
+
+RUN mkdir -p /app/models && chown -R worker:worker /app
+USER worker
+
+CMD ["rq", "worker", "--url", "${REDIS_URL}", "${RQ_QUEUE_NAME}"]

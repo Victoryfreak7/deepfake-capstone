@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from backend.app.api.deps import get_current_user, get_owned_job, get_storage
+from backend.app.core.config import Settings, get_settings
+from backend.app.core.security import limiter
+from backend.app.core.storage import StorageProtocol
+from backend.app.db.models import Job, User
+from backend.app.db.session import get_db
+from backend.app.schemas.explanation import ExplanationOutput
+from backend.app.schemas.job import (
+    CreateJobRequest,
+    CreateJobResponse,
+    JobListResponse,
+    JobResponse,
+    PresignedPostPayload,
+    VideoUrlResponse,
+)
+from backend.app.services.cleanup import delete_job_and_artifacts
+from backend.app.services.explainer import generate_grounded_explanation
+from backend.app.services.validation import ALLOWED_CONTENT_TYPES, ALLOWED_VIDEO_EXTENSIONS
+from backend.app.worker.queue import get_task_queue
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+def get_enqueue_fn(settings: Settings = Depends(get_settings)) -> Callable[[str], str]:
+    def _enqueue(job_id: str) -> str:
+        queue = get_task_queue(settings)
+        rq_job = queue.enqueue(
+            "backend.app.worker.tasks.process_video_job",
+            job_id,
+            job_timeout=settings.worker_timeout_sec,
+        )
+        return rq_job.id
+
+    return _enqueue
+
+
+def _to_job_response(job: Job) -> JobResponse:
+    return JobResponse(
+        id=job.id,
+        owner_id=job.owner_id,
+        status=job.status,
+        storage_key=job.storage_key,
+        model_version=job.model_version,
+        result_json=job.result_json,
+        explanation_json=job.explanation_json,
+        error=job.error,
+        consent_at=job.consent_at,
+        expires_at=job.expires_at,
+        created_at=job.created_at,
+        completed_at=job.completed_at,
+    )
+
+
+@router.post("", response_model=CreateJobResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("20/minute")
+def create_job(
+    request: Request,
+    body: CreateJobRequest,
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+    storage: StorageProtocol = Depends(get_storage),
+) -> CreateJobResponse:
+    if not body.consent:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Explicit upload and processing consent is required.",
+        )
+
+    ext = Path(body.filename).suffix.lower()
+    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported file extension. Allowed: .mp4, .mov, .webm.",
+        )
+    if body.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported content type. Allowed: video/mp4, video/quicktime, video/webm.",
+        )
+
+    job_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(hours=settings.video_expiry_hours)
+    storage_key = f"uploads/{current_user.id}/{job_id}/source{ext}"
+    derived_prefix = f"derived/{current_user.id}/{job_id}/"
+
+    presigned = storage.create_presigned_post(
+        key=storage_key,
+        max_bytes=settings.max_upload_bytes,
+        content_type=body.content_type,
+        expires_in=300,
+    )
+
+    job = Job(
+        id=job_id,
+        owner_id=current_user.id,
+        status="pending_upload",
+        storage_key=storage_key,
+        derived_prefix=derived_prefix,
+        model_version=settings.model_version,
+        consent_at=now,
+        expires_at=expires,
+        created_at=now,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    return CreateJobResponse(
+        job=_to_job_response(job),
+        upload=PresignedPostPayload(url=presigned["url"], fields=presigned["fields"]),
+        max_upload_bytes=settings.max_upload_bytes,
+    )
+
+
+@router.get("", response_model=JobListResponse)
+def list_jobs(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> JobListResponse:
+    jobs = (
+        db.query(Job)
+        .filter(Job.owner_id == current_user.id)
+        .order_by(Job.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return JobListResponse(jobs=[_to_job_response(j) for j in jobs])
+
+
+@router.post("/{job_id}/start", response_model=JobResponse)
+@limiter.limit("20/minute")
+def start_job(
+    request: Request,
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageProtocol = Depends(get_storage),
+    enqueue_fn: Callable[[str], str] = Depends(get_enqueue_fn),
+) -> JobResponse:
+    job = get_owned_job(job_id, current_user, db)
+    if job.status not in {"pending_upload", "failed"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Job cannot be started from status '{job.status}'.",
+        )
+    if not storage.object_exists(job.storage_key):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file not found in storage yet.",
+        )
+
+    job.status = "queued"
+    job.error = None
+    db.commit()
+    db.refresh(job)
+    enqueue_fn(job.id)
+    return _to_job_response(job)
+
+
+@router.get("/{job_id}", response_model=JobResponse)
+def get_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> JobResponse:
+    job = get_owned_job(job_id, current_user, db)
+    return _to_job_response(job)
+
+
+@router.get("/{job_id}/video-url", response_model=VideoUrlResponse)
+def get_video_playback_url(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageProtocol = Depends(get_storage),
+) -> VideoUrlResponse:
+    job = get_owned_job(job_id, current_user, db)
+    if not storage.object_exists(job.storage_key):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video object no longer exists.")
+    return VideoUrlResponse(url=storage.create_presigned_get(job.storage_key, expires_in=300), expires_in_seconds=300)
+
+
+@router.post("/{job_id}/explain", response_model=ExplanationOutput)
+@limiter.limit("30/minute")
+def explain_job(
+    request: Request,
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> ExplanationOutput:
+    job = get_owned_job(job_id, current_user, db)
+    if not job.result_json:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Job has no inference result yet.")
+
+    explanation = generate_grounded_explanation(job.result_json, settings=settings)
+    job.explanation_json = explanation.model_dump()
+    db.commit()
+    return explanation
+
+
+@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageProtocol = Depends(get_storage),
+) -> None:
+    job = get_owned_job(job_id, current_user, db)
+    delete_job_and_artifacts(db, storage, job)

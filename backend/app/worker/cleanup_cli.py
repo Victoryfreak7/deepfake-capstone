@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+import logging
+
+from backend.app.core.config import get_settings
+from backend.app.core.storage import S3Storage
+from backend.app.db.session import SessionLocal
+from backend.app.services.cleanup import cleanup_expired_jobs
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+def main() -> None:
+    settings = get_settings()
+    storage = S3Storage(settings)
+    db = SessionLocal()
+    try:
+        deleted = cleanup_expired_jobs(db, storage)
+        logger.info("Cleaned up %d expired jobs.", deleted)
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    main()

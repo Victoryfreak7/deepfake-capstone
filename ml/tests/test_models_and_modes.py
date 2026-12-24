@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import List
+
+import cv2
+import numpy as np
+import pytest
+import torch
+
+from ml.src.config import AppMLConfig, ModelConfig, PreprocessingConfig, TrainConfig
+from ml.src.data.make_splits import ManifestRow
+from ml.src.models.baseline import FrameEfficientNetBaseline
+from ml.src.models.vtt_detector import DualStreamVTT
+from ml.src.training.run_ablations import summarize_ablation_runs
+from ml.src.training.train_baseline import run_baseline_training
+from ml.src.training.train_vtt import run_vtt_training
+
+
+def _write_synthetic_face_video(path: Path, is_fake: bool, num_frames: int = 16) -> None:
+    # Draw an explicit high-contrast face-like oval? We mock HaarFaceDetector in training test if needed,
+    # or test direct model + training loop via monkeypatched extract_synchronized_clip.
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (64, 64))
+    for i in range(num_frames):
+        val = 180 if (is_fake and i % 2 == 0) else 60
+        frame = np.full((64, 64, 3), val, dtype=np.uint8)
+        writer.write(frame)
+    writer.release()
+
+
+@pytest.mark.parametrize("mode", ["appearance_only", "motion_only", "fused"])
+def test_vtt_modes_forward_shapes(mode: str) -> None:
+    cfg = ModelConfig(
+        mode=mode,
+        appearance_backbone="patch_vit",
+        pretrained_appearance=False,
+        embed_dim=48,
+        patch_size=16,
+        spatial_depth=1,
+        temporal_depth=1,
+        num_heads=3,
+    )
+    model = DualStreamVTT(cfg, image_size=64, num_frames=16)
+    app = torch.randn(2, 16, 3, 64, 64)
+    res = torch.randn(2, 16, 3, 64, 64)
+    logits, app_logits, mot_logits, weights = model(app, res)
+
+    assert logits.shape == (2,)
+    assert app_logits.shape == (2,)
+    assert mot_logits.shape == (2,)
+    assert weights.shape == (2, 2)
+    assert torch.allclose(weights.sum(dim=-1), torch.ones(2), atol=1e-5)
+
+    if mode == "fused":
+        loss = logits.sum() + app_logits.sum() + mot_logits.sum()
+        loss.backward()
+        assert model.aux_appearance_head[1].weight.grad is not None
+        assert model.aux_motion_head[1].weight.grad is not None
+
+
+def test_efficientnet_baseline_forward_shape() -> None:
+    model = FrameEfficientNetBaseline(pretrained=False)
+    x = torch.randn(2, 4, 3, 64, 64)
+    probs, frame_logits = model(x)
+    assert probs.shape == (2,)
+    assert frame_logits.shape == (2, 4)
+    assert torch.all((probs >= 0.0) & (probs <= 1.0))
+
+
+def test_training_smoke_baseline_and_vtt(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+
+    rows: List[ManifestRow] = []
+    for split, start_idx in [("train", 0), ("val", 4), ("test", 8)]:
+        for offset in range(4):
+            idx = start_idx + offset
+            label = offset % 2
+            vp = tmp_path / f"vid_{idx}.mp4"
+            _write_synthetic_face_video(vp, is_fake=bool(label))
+            rows.append(ManifestRow(str(vp), "dfdc", label, f"src_{idx}", split))
+
+    def fake_extract(video_path, num_frames=16, image_size=64, **_kwargs):
+        is_fake = any(r.video_path == str(video_path) and r.label == 1 for r in rows)
+        base = np.full((num_frames, image_size, image_size, 3), 0.7 if is_fake else 0.2, dtype=np.float32)
+        res = np.zeros_like(base)
+        if is_fake:
+            res[1::2] = 0.3
+        return ClipExtractionResult(base, res, True, num_frames, num_frames, 0.0, 1.6)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+
+    cfg = AppMLConfig(
+        preprocessing=PreprocessingConfig(num_frames=16, image_size=64),
+        model=ModelConfig(
+            mode="fused",
+            appearance_backbone="patch_vit",
+            pretrained_appearance=False,
+            embed_dim=48,
+            patch_size=16,
+            spatial_depth=1,
+            temporal_depth=1,
+            num_heads=3,
+            baseline_pretrained=False,
+        ),
+        training=TrainConfig(epochs=1, batch_size=2, num_workers=0, ablation_seeds=[42, 43]),
+    )
+
+    base_json = tmp_path / "baseline.json"
+    base_ckpt = tmp_path / "baseline.pt"
+    base_res = run_baseline_training(cfg, rows=rows, output_json=base_json, checkpoint_path=base_ckpt, seed=42)
+    assert base_json.exists()
+    assert base_res["threshold_selected_on"] == "validation"
+    assert "confusion_matrix" in base_res["test_metrics"]
+
+    vtt_json = tmp_path / "vtt_fused.json"
+    vtt_ckpt = tmp_path / "vtt_fused.pt"
+    vtt_res = run_vtt_training(
+        replace(cfg), rows=rows, output_json=vtt_json, checkpoint_path=vtt_ckpt, mode="fused", seed=42
+    )
+    assert vtt_json.exists()
+    assert len(vtt_res["test_outputs"]["appearance_probs"]) == 4
+    assert len(vtt_res["test_outputs"]["motion_probs"]) == 4
+
+
+def test_ablation_markdown_reports_plainly_when_fusion_does_not_beat_appearance() -> None:
+    def _run(auc: float, seed: int):
+        return {
+            "seed": seed,
+            "test_metrics": {
+                "accuracy": auc,
+                "roc_auc": auc,
+                "precision": auc,
+                "recall": auc,
+                "specificity": auc,
+                "f1": auc,
+                "ece": 0.05,
+            },
+        }
+
+    runs = {
+        "appearance_only": [_run(0.82, 1), _run(0.84, 2), _run(0.83, 3)],
+        "motion_only": [_run(0.65, 1), _run(0.66, 2), _run(0.64, 3)],
+        "fused": [_run(0.80, 1), _run(0.81, 2), _run(0.80, 3)],
+    }
+    payload, md = summarize_ablation_runs(runs)
+    assert payload["fusion_beats_appearance_only"] is False
+    assert "did **not** beat `appearance_only`" in md
+    assert json.dumps(payload)  # serializable
