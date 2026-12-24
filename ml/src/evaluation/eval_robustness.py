@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Tuple
@@ -119,10 +120,13 @@ def evaluate_robustness(
 ) -> Dict[str, object]:
     specs = build_degradation_specs(cfg)
     condition_reports: List[Dict[str, object]] = []
+    print(f"[robustness] Evaluating {len(specs)} degradation conditions across {len(test_rows)} test videos...", flush=True)
 
     with tempfile.TemporaryDirectory(prefix="deepfake_robust_") as tmp_dir:
         tmp_root = Path(tmp_dir)
-        for spec in specs:
+        for cond_idx, spec in enumerate(specs, start=1):
+            t_cond = time.perf_counter()
+            print(f"[robustness] ({cond_idx}/{len(specs)}) Running '{spec.name}'...", flush=True)
             y_true: List[int] = []
             y_prob: List[float] = []
             face_failures = 0
@@ -169,6 +173,11 @@ def evaluate_robustness(
                     "accuracy": round(acc, 4),
                 }
             )
+            print(
+                f"[robustness] ({cond_idx}/{len(specs)}) '{spec.name}' | eval={len(y_true)}/{len(test_rows)} | "
+                f"face_fail={face_failures} | auc={auc:.4f} | recall={rec:.4f} | {time.perf_counter() - t_cond:.1f}s",
+                flush=True,
+            )
 
     results_dir.mkdir(parents=True, exist_ok=True)
     plot_path = results_dir / "robustness_plot.png"
@@ -194,6 +203,7 @@ def evaluate_robustness(
     }
     (results_dir / "robustness.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     (results_dir / "robustness.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    print(f"[robustness] Saved {results_dir / 'robustness.json'} and {plot_path}", flush=True)
     return payload
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -97,10 +98,18 @@ def run_ablations(
     checkpoints_dir: Path,
     baseline_json: Optional[Path] = None,
 ) -> Dict[str, object]:
+    modes = ("appearance_only", "motion_only", "fused")
+    seeds = list(cfg.training.ablation_seeds)
+    total_runs = len(modes) * len(seeds)
+    print(f"[ablations] Starting {total_runs} runs across modes={list(modes)}, seeds={seeds}", flush=True)
     runs_by_mode: Dict[str, List[Dict[str, object]]] = {}
-    for mode in ("appearance_only", "motion_only", "fused"):
+    run_idx = 0
+    for mode in modes:
         runs_by_mode[mode] = []
-        for seed in cfg.training.ablation_seeds:
+        for seed in seeds:
+            run_idx += 1
+            t_run = time.perf_counter()
+            print(f"[ablations] ({run_idx}/{total_runs}) Running mode={mode}, seed={seed}...", flush=True)
             out_json = results_dir / f"vtt_{mode}_seed{seed}.json"
             ckpt_path = checkpoints_dir / f"vtt_{mode}_seed{seed}.pt"
             run_report = run_vtt_training(
@@ -112,6 +121,12 @@ def run_ablations(
                 seed=seed,
             )
             runs_by_mode[mode].append(run_report)
+            tm = run_report["test_metrics"]
+            print(
+                f"[ablations] ({run_idx}/{total_runs}) Finished mode={mode}, seed={seed} | "
+                f"test_auc={tm['roc_auc']:.4f} | test_f1={tm['f1']:.4f} | {time.perf_counter() - t_run:.1f}s",
+                flush=True,
+            )
 
     baseline_report = None
     if baseline_json and baseline_json.exists():
@@ -121,6 +136,7 @@ def run_ablations(
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / "ablation.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     (results_dir / "ablation.md").write_text(markdown, encoding="utf-8")
+    print(f"[ablations] Saved {results_dir / 'ablation.json'} and {results_dir / 'ablation.md'}", flush=True)
     return payload
 
 

@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import hashlib
+import os
+import threading
+import time
 from collections import Counter
-from typing import List, Optional, Tuple
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -33,6 +38,7 @@ class DeepfakeClipDataset(Dataset):
         train_mode: bool = False,
         seed: int = 42,
         drop_no_face_Fallback_zeros: bool = True,
+        cache_dir: Optional[str | Path] = None,
     ) -> None:
         self.rows = list(rows)
         self.num_frames = num_frames
@@ -44,12 +50,32 @@ class DeepfakeClipDataset(Dataset):
         self.seed = seed
         self.detector = build_face_detector("haar")
         self.drop_no_face_fallback_zeros = drop_no_face_Fallback_zeros
+        self.cache_dir: Optional[Path] = Path(cache_dir) if cache_dir is not None else None
+        if self.cache_dir is not None:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-    def __len__(self) -> int:
-        return len(self.rows)
+    def _cache_key(self, row: ManifestRow) -> str:
+        raw = f"{row.video_path}|{self.num_frames}|{self.image_size}|{self.face_margin}|{self.min_detected_frames}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
-    def __getitem__(self, idx: int):
-        row = self.rows[idx]
+    def _cache_path(self, row: ManifestRow) -> Optional[Path]:
+        if self.cache_dir is None:
+            return None
+        return self.cache_dir / f"{self._cache_key(row)}.npz"
+
+    def _load_or_extract_clip(self, row: ManifestRow) -> Tuple[bool, Optional[np.ndarray], Optional[np.ndarray]]:
+        cache_path = self._cache_path(row)
+        if cache_path is not None and cache_path.exists():
+            try:
+                with np.load(cache_path) as cached:
+                    face_ok = bool(cached["face_ok"].item())
+                    if not face_ok:
+                        return False, None, None
+                    appearance = cached["appearance_u8"].astype(np.float32) / 255.0
+                    return True, appearance, None
+            except Exception:
+                pass
+
         clip = extract_synchronized_clip(
             video_path=row.video_path,
             num_frames=self.num_frames,
@@ -58,8 +84,32 @@ class DeepfakeClipDataset(Dataset):
             min_detected_frames=self.min_detected_frames,
             detector=self.detector,
         )
+        face_ok = bool(clip.face_detected and clip.appearance is not None)
+        if cache_path is not None:
+            if face_ok and clip.appearance is not None:
+                appearance_u8 = np.clip(clip.appearance * 255.0, 0.0, 255.0).round().astype(np.uint8)
+            else:
+                appearance_u8 = np.empty((0,), dtype=np.uint8)
+            tmp_path = cache_path.parent / f".tmp_{cache_path.stem}_{os.getpid()}_{threading.get_ident()}.npz"
+            try:
+                np.savez(tmp_path, appearance_u8=appearance_u8, face_ok=np.bool_(face_ok))
+                os.replace(tmp_path, cache_path)
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+                raise
 
-        if not clip.face_detected or clip.appearance is None:
+        if not face_ok or clip.appearance is None:
+            return False, None, None
+        return True, clip.appearance, clip.residual
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, idx: int):
+        row = self.rows[idx]
+        face_ok, appearance, cached_residual = self._load_or_extract_clip(row)
+
+        if not face_ok or appearance is None:
             zeros = np.zeros((self.num_frames, 3, self.image_size, self.image_size), dtype=np.float32)
             return (
                 torch.from_numpy(zeros),
@@ -69,13 +119,12 @@ class DeepfakeClipDataset(Dataset):
                 row.video_path,
             )
 
-        appearance = clip.appearance
         if self.train_mode:
             rng = np.random.default_rng(self.seed + idx)
             appearance = self.augmentor(appearance, rng=rng)
             residual = compute_residual_motion(appearance)
         else:
-            residual = clip.residual if clip.residual is not None else compute_residual_motion(appearance)
+            residual = cached_residual if cached_residual is not None else compute_residual_motion(appearance)
 
         appearance_norm = apply_imagenet_norm(appearance)
         app_tensor = torch.from_numpy(appearance_norm).permute(0, 3, 1, 2).contiguous()
@@ -88,6 +137,46 @@ class DeepfakeClipDataset(Dataset):
             torch.tensor(True, dtype=torch.bool),
             row.video_path,
         )
+
+
+def prewarm_clip_cache(datasets: Sequence[DeepfakeClipDataset], log_every: int = 50) -> int:
+    """Populate missing deterministic clip cache entries once across datasets."""
+    pending: List[Tuple[DeepfakeClipDataset, ManifestRow]] = []
+    seen_paths: set[Path] = set()
+    cache_dirs: set[Path] = set()
+    total_entries = 0
+
+    for ds in datasets:
+        if ds.cache_dir is None:
+            continue
+        cache_dirs.add(ds.cache_dir)
+        for row in ds.rows:
+            cache_path = ds._cache_path(row)
+            if cache_path is None or cache_path in seen_paths:
+                continue
+            seen_paths.add(cache_path)
+            total_entries += 1
+            if not cache_path.exists():
+                pending.append((ds, row))
+
+    if not cache_dirs:
+        return 0
+    dirs_str = ", ".join(str(p) for p in sorted(cache_dirs))
+    if not pending:
+        print(f"[cache] Clip cache ready ({total_entries} clips) at {dirs_str}", flush=True)
+        return 0
+
+    print(
+        f"[cache] Pre-warming clip cache ({len(pending)}/{total_entries} uncached) at {dirs_str}...",
+        flush=True,
+    )
+    t0 = time.perf_counter()
+    for idx, (ds, row) in enumerate(pending, start=1):
+        ds._load_or_extract_clip(row)
+        if idx % max(log_every, 1) == 0 or idx == len(pending):
+            dt = time.perf_counter() - t0
+            print(f"[cache]   cached {idx}/{len(pending)} clips ({dt:.1f}s)", flush=True)
+    return len(pending)
 
 
 def compute_pos_weight(rows: List[ManifestRow]) -> float:
@@ -109,6 +198,7 @@ def build_dataloaders(
     num_workers: int = 2,
     balance_train_sampler: bool = False,
     seed: int = 42,
+    cache_dir: Optional[str | Path] = None,
 ) -> Tuple[DataLoader, DataLoader, DataLoader]:
     """
     Create train/val/test DataLoaders.
@@ -122,6 +212,7 @@ def build_dataloaders(
         min_detected_frames=min_detected_frames,
         train_mode=True,
         seed=seed,
+        cache_dir=cache_dir,
     )
     val_ds = DeepfakeClipDataset(
         val_rows,
@@ -131,6 +222,7 @@ def build_dataloaders(
         min_detected_frames=min_detected_frames,
         train_mode=False,
         seed=seed,
+        cache_dir=cache_dir,
     )
     test_ds = DeepfakeClipDataset(
         test_rows,
@@ -140,7 +232,11 @@ def build_dataloaders(
         min_detected_frames=min_detected_frames,
         train_mode=False,
         seed=seed,
+        cache_dir=cache_dir,
     )
+
+    if cache_dir is not None:
+        prewarm_clip_cache([train_ds, val_ds, test_ds])
 
     pin = torch.cuda.is_available()
     sampler: Optional[WeightedRandomSampler] = None

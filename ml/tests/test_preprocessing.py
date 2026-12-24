@@ -6,7 +6,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from ml.src.data.dataset import build_dataloaders
+from ml.src.data.dataset import DeepfakeClipDataset, build_dataloaders, prewarm_clip_cache
 from ml.src.data.face_detection import FaceBox, HaarFaceDetector
 from ml.src.data.make_splits import ManifestRow
 from ml.src.data.preprocessing import extract_synchronized_clip, extract_synchronized_clip_from_frames
@@ -105,3 +105,88 @@ def test_dataset_and_validation_distribution_intact(tmp_path: Path) -> None:
 def torch_bool_dtype():
     import torch
     return torch.bool
+
+
+def test_clip_cache_populates_and_skips_reextraction(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+
+    v_face = tmp_path / "face.mp4"
+    v_nof = tmp_path / "noface.mp4"
+    _write_blank_video(v_face, num_frames=16)
+    _write_blank_video(v_nof, num_frames=16)
+
+    rows = [
+        ManifestRow(str(v_face), "dfdc", 1, "c0", "train"),
+        ManifestRow(str(v_nof), "dfdc", 0, "c1", "val"),
+    ]
+    call_count = 0
+
+    def fake_extract(video_path, num_frames=8, image_size=32, **_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if str(video_path) == str(v_nof):
+            return ClipExtractionResult(None, None, False, 0, num_frames, 0.0, 1.0)
+        # Exact multiples of 1/255 so uint8 quantization roundtrips losslessly
+        app = np.full((num_frames, image_size, image_size, 3), 120.0 / 255.0, dtype=np.float32)
+        app[1::2] = 180.0 / 255.0
+        res = np.zeros_like(app)
+        res[1:] = np.abs(app[1:] - app[:-1])
+        return ClipExtractionResult(app, res, True, num_frames, num_frames, 0.0, 1.0)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+
+    cache_dir = tmp_path / "clip_cache"
+    ds1 = DeepfakeClipDataset(rows, num_frames=8, image_size=32, train_mode=False, cache_dir=cache_dir)
+
+    app1_f, res1_f, lbl1_f, ok1_f, _ = ds1[0]
+    app1_nf, res1_nf, lbl1_nf, ok1_nf, _ = ds1[1]
+    assert call_count == 2
+    npz_files = list(cache_dir.glob("*.npz"))
+    assert len(npz_files) == 2
+    assert bool(ok1_f.item()) is True
+    assert bool(ok1_nf.item()) is False
+
+    # Second dataset instance using same cache_dir must skip extract_synchronized_clip
+    ds2 = DeepfakeClipDataset(rows, num_frames=8, image_size=32, train_mode=False, cache_dir=cache_dir)
+    app2_f, res2_f, lbl2_f, ok2_f, _ = ds2[0]
+    app2_nf, res2_nf, lbl2_nf, ok2_nf, _ = ds2[1]
+    assert call_count == 2
+    assert app2_f.shape == app1_f.shape == (8, 3, 32, 32)
+    assert res2_f.shape == res1_f.shape == (8, 3, 32, 32)
+    assert float((app2_f - app1_f).abs().max().item()) < 1e-5
+    assert float((res2_f - res1_f).abs().max().item()) < 1e-5
+    assert float(lbl2_f.item()) == float(lbl1_f.item())
+    assert bool(ok2_f.item()) is True
+    assert bool(ok2_nf.item()) is False
+    assert float(app2_nf.abs().max().item()) == 0.0
+    assert float(res2_nf.abs().max().item()) == 0.0
+    assert float(lbl2_nf.item()) == float(lbl1_nf.item())
+
+    # Train-mode access on warm cache applies augmentation/residual dynamically without re-extracting
+    ds_train = DeepfakeClipDataset(rows[:1], num_frames=8, image_size=32, train_mode=True, cache_dir=cache_dir)
+    assert prewarm_clip_cache([ds_train]) == 0
+    app_tr, res_tr, _lbl_tr, ok_tr, _ = ds_train[0]
+    assert call_count == 2
+    assert app_tr.shape == (8, 3, 32, 32)
+    assert res_tr.shape == (8, 3, 32, 32)
+    assert bool(ok_tr.item()) is True
+
+    # Separate cache dir warmed via build_dataloaders populates missing clips once
+    warm_cache_dir = tmp_path / "warm_cache"
+    train_loader, val_loader, test_loader = build_dataloaders(
+        train_rows=rows[:1],
+        val_rows=rows[1:2],
+        test_rows=rows[:1],
+        batch_size=1,
+        num_frames=8,
+        image_size=32,
+        num_workers=0,
+        cache_dir=warm_cache_dir,
+    )
+    assert call_count == 4
+    assert len(list(warm_cache_dir.glob("*.npz"))) == 2
+    _ = next(iter(train_loader))
+    _ = next(iter(val_loader))
+    _ = next(iter(test_loader))
+    assert call_count == 4

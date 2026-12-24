@@ -27,6 +27,7 @@ preprocessing:
   min_face_size: 40
   min_detected_frames: 1
   face_detector: haar
+  cache_dir: ml/data/clip_cache
 
 model:
   # Supported VTT modes: appearance_only, motion_only, fused

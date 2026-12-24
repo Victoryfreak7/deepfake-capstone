@@ -38,6 +38,7 @@ class PreprocessingConfig:
     min_face_size: int = 40
     min_detected_frames: int = 1
     face_detector: str = "haar"
+    cache_dir: Optional[str] = None
 
 
 @dataclass

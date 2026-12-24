@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -112,10 +113,16 @@ def run_vtt_training(
         num_workers=cfg.training.num_workers,
         balance_train_sampler=cfg.training.balance_train_sampler,
         seed=used_seed,
+        cache_dir=cfg.preprocessing.cache_dir,
     )
 
     device = _resolve_device()
     use_amp = _cuda_amp_enabled(cfg, device)
+    print(
+        f"[vtt:{model_cfg.mode}][seed={used_seed}] Training on device={device} (amp={use_amp}, "
+        f"train={len(train_rows)}, val={len(val_rows)}, test={len(test_rows)})",
+        flush=True,
+    )
     model = DualStreamVTT(
         model_cfg,
         image_size=cfg.preprocessing.image_size,
@@ -137,8 +144,11 @@ def run_vtt_training(
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     output_json.parent.mkdir(parents=True, exist_ok=True)
 
-    for _epoch in range(cfg.training.epochs):
+    for epoch in range(cfg.training.epochs):
+        t_ep = time.perf_counter()
         model.train()
+        running_loss = 0.0
+        seen = 0
         for app, res, labels, face_ok, _paths in train_loader:
             mask = face_ok.bool()
             if not mask.any():
@@ -157,11 +167,20 @@ def run_vtt_training(
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
+            running_loss += float(loss.item()) * y_v.size(0)
+            seen += int(y_v.size(0))
         scheduler.step()
 
+        avg_loss = running_loss / max(seen, 1)
         y_val, val_logits, _, _, _, _ = _evaluate_vtt(model, val_loader, device, use_amp=use_amp)
         val_probs = logits_to_probs(val_logits)
         val_metrics = compute_classification_metrics(y_val, val_probs, threshold=0.5)
+        dt = time.perf_counter() - t_ep
+        print(
+            f"[vtt:{model_cfg.mode}][seed={used_seed}] Epoch {epoch + 1}/{cfg.training.epochs} | "
+            f"loss={avg_loss:.4f} | val_auc={val_metrics.roc_auc:.4f} | val_f1={val_metrics.f1:.4f} | {dt:.1f}s",
+            flush=True,
+        )
         score = val_metrics.roc_auc if val_metrics.roc_auc > 0.0 else val_metrics.f1
         if score > best_val_score:
             best_val_score = score
@@ -179,6 +198,7 @@ def run_vtt_training(
         else:
             patience += 1
         if patience >= cfg.training.early_stopping_patience:
+            print(f"[vtt:{model_cfg.mode}][seed={used_seed}] Early stopping at epoch {epoch + 1}", flush=True)
             break
 
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)

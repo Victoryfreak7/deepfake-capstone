@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -85,10 +86,16 @@ def run_baseline_training(
         num_workers=cfg.training.num_workers,
         balance_train_sampler=cfg.training.balance_train_sampler,
         seed=used_seed,
+        cache_dir=cfg.preprocessing.cache_dir,
     )
 
     device = _resolve_device()
     use_amp = _cuda_amp_enabled(cfg, device)
+    print(
+        f"[baseline][seed={used_seed}] Training on device={device} (amp={use_amp}, "
+        f"train={len(train_rows)}, val={len(val_rows)}, test={len(test_rows)})",
+        flush=True,
+    )
     model = FrameEfficientNetBaseline(pretrained=cfg.model.baseline_pretrained).to(device)
     pos_weight = compute_pos_weight(train_rows) if cfg.training.use_class_weights else 1.0
     optimizer = torch.optim.AdamW(
@@ -104,6 +111,7 @@ def run_baseline_training(
     output_json.parent.mkdir(parents=True, exist_ok=True)
 
     for epoch in range(cfg.training.epochs):
+        t_ep = time.perf_counter()
         model.train()
         running_loss = 0.0
         seen = 0
@@ -126,8 +134,15 @@ def run_baseline_training(
             running_loss += float(loss.item()) * y_v.size(0)
             seen += int(y_v.size(0))
 
+        avg_loss = running_loss / max(seen, 1)
         y_val, p_val, _ = _evaluate_baseline(model, val_loader, device, use_amp=use_amp)
         val_metrics = compute_classification_metrics(y_val, p_val, threshold=0.5)
+        dt = time.perf_counter() - t_ep
+        print(
+            f"[baseline][seed={used_seed}] Epoch {epoch + 1}/{cfg.training.epochs} | "
+            f"loss={avg_loss:.4f} | val_auc={val_metrics.roc_auc:.4f} | val_f1={val_metrics.f1:.4f} | {dt:.1f}s",
+            flush=True,
+        )
         score = val_metrics.roc_auc if val_metrics.roc_auc > 0.0 else val_metrics.f1
         if score > best_val_auc:
             best_val_auc = score
@@ -143,6 +158,7 @@ def run_baseline_training(
         else:
             patience += 1
         if patience >= cfg.training.early_stopping_patience:
+            print(f"[baseline][seed={used_seed}] Early stopping at epoch {epoch + 1}", flush=True)
             break
 
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
