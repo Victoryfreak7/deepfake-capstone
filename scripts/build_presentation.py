@@ -80,38 +80,61 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
 
     # Slide 1: Title
     pdf.add_page()
-    pdf.set_xy(14, 58)
+    pdf.set_xy(14, 52)
     pdf.set_font("Helvetica", "B", 32)
     pdf.set_text_color(255, 255, 255)
-    pdf.multi_cell(269, 14, "Dual-Stream Vision-Temporal Transformer\nDeepfake Screening System", align="C")
-    pdf.ln(10)
+    pdf.multi_cell(269, 14, "Dual-Stream Vision-Temporal Transformer\nBased DeepFake Video Detection", align="C")
+    pdf.ln(8)
     pdf.set_font("Helvetica", "", 15)
     pdf.set_text_color(222, 255, 154)
-    pdf.cell(0, 9, "Reproducible ML Pipeline, Private Queued Worker & Grounded Triage UI", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    pdf.ln(6)
-    pdf.set_font("Helvetica", "", 12)
-    pdf.set_text_color(190, 200, 210)
-    pdf.multi_cell(0, 7, "Saksham Kapoor (22BKT0056)\nAll reported numbers are populated strictly from ml/results/*.json", align="C")
+    pdf.cell(
+        0,
+        9,
+        "Capstone Project Report | Reproducible ML, Queued ONNX Worker & Grounded UI",
+        align="C",
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.ln(8)
+    pdf.set_font("Helvetica", "", 13)
+    pdf.set_text_color(200, 208, 218)
+    pdf.multi_cell(
+        0,
+        7.5,
+        "Saksham Kapoor (22BKT0056)\nGuide: Prof. Satyajit Mohanty\nDecember 2026",
+        align="C",
+    )
 
-    # Slide 2: Problem & Integrity Principles
+    # Slide 2: Introduction & Threat Context
     pdf.add_page()
-    pdf.slide_title("1. Problem Statement & Evaluation Integrity", "Why Standard Splits & Static CNNs Mislead")
+    pdf.slide_title("1. Introduction & Threat Context", "Background")
     pdf.add_bullets([
-        "Why Frame-Only CNNs Struggle:",
-        "- Modern facial manipulations reduce single-frame blending artifacts.",
-        "- Cross-frame motion inconsistencies still emerge across consecutive video frames.",
+        "Evolution of Synthetic Video Manipulation:",
+        "- Early generators showed obvious low-res artifacts and unnatural eye/mouth motion.",
+        "- Modern GANs, autoencoders, and diffusion pipelines produce realistic single-frame textures.",
         "",
-        "Why Naive Per-Video Splits Inflate Accuracy:",
-        "- Splitting individual videos randomly puts fakes and their source originals in both train and test.",
-        "- Models memorize identity/background shortcuts rather than manipulation cues.",
-        "",
-        "Design Principle:",
-        "- Source-aware splits, honest cross-dataset evaluation, and statistical screening wording (never 'proven fake').",
+        "High-Risk Abuse Vectors & Why Statistical Triage Helps:",
+        "- Political disinformation, impersonation fraud, and non-consensual synthetic media.",
+        "- Automated detectors serve as triage screening tools (statistical evidence, never forensic proof).",
     ])
 
-    # Slide 3: Leakage-Resistant Data Pipeline
+    # Slide 3: Problem Statement & Evaluation Integrity
     pdf.add_page()
-    pdf.slide_title("2. Leakage-Resistant Data & Preprocessing Pipeline", "ml/src/data/")
+    pdf.slide_title("2. Problem Statement & Evaluation Integrity", "Temporal & Leakage Gaps")
+    pdf.add_bullets([
+        "1. Spatial-Only Blind Spots:",
+        "  - Frame-level CNNs inspect isolated images and miss temporal flicker across consecutive frames.",
+        "2. Data Leakage in Naive Splits:",
+        "  - Splitting videos randomly puts fakes and their source originals in both train and test.",
+        "  - Models memorize actor/background shortcuts, inflating reported accuracy and recall.",
+        "3. Project Objectives:",
+        "  - Enforce source-grouped splits, benchmark against EfficientNet-B0, test cross-dataset drop,",
+        "    and deploy safely via an isolated ONNX worker with strict upload validation.",
+    ])
+
+    # Slide 4: Leakage-Resistant Data Pipeline
+    pdf.add_page()
+    pdf.slide_title("3. Leakage-Resistant Data & Preprocessing Pipeline", "ml/src/data/")
     pdf.add_bullets([
         "Manifest Schema (video_path, dataset, label, source_id, split):",
         "- FaceForensics++: official train.json / val.json / test.json pair partitions.",
@@ -125,9 +148,9 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
         "- Residual motion stream computes |F_t - F_(t-1)| with R_0 = 0.",
     ])
 
-    # Slide 4: Model Architecture & Loss
+    # Slide 5: Model Architecture & Loss
     pdf.add_page()
-    pdf.slide_title("3. Baseline & Dual-Stream VTT Architecture", "ml/src/models/ & ml/src/training/")
+    pdf.slide_title("4. Baseline & Dual-Stream VTT Architecture", "ml/src/models/ & ml/src/training/")
     pdf.add_bullets([
         "Frame-Level Baseline (train_baseline.py):",
         "- Pretrained EfficientNet-B0 scores frames independently and averages probabilities per video.",
@@ -140,9 +163,9 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
         "- Gated AttentionFusion + auxiliary per-stream heads trained with BCEWithLogitsLoss + aux_loss_weight.",
     ])
 
-    # Slide 5: Baseline & 3-Seed Ablation Results (Dynamic from JSON)
+    # Slide 6: Baseline & 3-Seed Ablation Results (Dynamic from JSON)
     pdf.add_page()
-    pdf.slide_title("4. Baseline & 3-Seed Ablation Results", "Populated from baseline.json & ablation.json")
+    pdf.slide_title("5. Baseline & 3-Seed Ablation Results", "Populated from baseline.json & ablation.json")
     rows_txt = ["Model / Mode            | ROC-AUC          | F1               | Recall           | Spec"]
     rows_txt.append("-" * 88)
     if baseline and "test_metrics" in baseline:
@@ -176,9 +199,9 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
     else:
         pdf.add_bullets(["- Status: Run ml/src/training/train_baseline.py & run_ablations.py on Colab/Kaggle GPU to populate."])
 
-    # Slide 6: Cross-Dataset & Robustness (Dynamic from JSON)
+    # Slide 7: Cross-Dataset & Robustness (Dynamic from JSON)
     pdf.add_page()
-    pdf.slide_title("5. Cross-Dataset Generalization & Robustness", "cross_dataset.json & robustness.json")
+    pdf.slide_title("6. Cross-Dataset Generalization & Robustness", "cross_dataset.json & robustness.json")
     cd_lines: List[str] = ["Zero-Shot FF++ -> Celeb-DF v2:"]
     if cross and "vtt_fused" in cross:
         v = cross["vtt_fused"]
@@ -204,9 +227,9 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
     if rob_plot.exists():
         pdf.image(str(rob_plot), x=175, y=108, w=105)
 
-    # Slide 7: Calibration & ONNX Benchmarks (Dynamic from JSON)
+    # Slide 8: Calibration & ONNX Benchmarks (Dynamic from JSON)
     pdf.add_page()
-    pdf.slide_title("6. Calibration & ONNX Runtime Deployment", "calibration.json & onnx_benchmark.json")
+    pdf.slide_title("7. Calibration & ONNX Runtime Deployment", "calibration.json & onnx_benchmark.json")
     cal_lines: List[str] = ["Validation-Only Temperature Scaling:"]
     if calibration:
         cal_lines.append(
@@ -229,9 +252,9 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
     if rel_plot.exists():
         pdf.image(str(rel_plot), x=180, y=95, w=95)
 
-    # Slide 8: Secure Queued Web Service
+    # Slide 9: Secure Queued Web Service
     pdf.add_page()
-    pdf.slide_title("7. Private Queued Inference Service", "FastAPI + PostgreSQL + Redis/RQ + MinIO/S3 + React")
+    pdf.slide_title("8. Private Queued Inference Service", "FastAPI + PostgreSQL + Redis/RQ + MinIO/S3 + React")
     pdf.add_bullets([
         "Access Control & Consent:",
         "- Short-lived JWT auth, explicit consent_at timestamp, and owner_id enforcement on every job action.",
@@ -243,9 +266,9 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
         "- Non-root RQ worker cleans temp directories in finally; raw uploads expire after 24 hours.",
     ])
 
-    # Slide 9: Grounded Explainer & Limitations
+    # Slide 10: Grounded Explainer & Limitations
     pdf.add_page()
-    pdf.slide_title("8. Grounded Explainer & Non-Trusted Uses", "backend/app/services/explainer.py & MODEL_CARD.md")
+    pdf.slide_title("9. Grounded Explainer & Non-Trusted Uses", "backend/app/services/explainer.py & MODEL_CARD.md")
     pdf.add_bullets([
         "Grounded Explanation Guardrails:",
         "- Sends ONLY structured result_json to optional LLM; validates every timestamp range and % in code.",
@@ -257,19 +280,22 @@ def build_presentation(results_dir: Path, output_pdf: Path) -> Path:
         "- Heavy re-encoded/low-resolution videos, extreme poses triggering no_face, or audio-only deepfakes.",
     ])
 
-    # Slide 10: Verification & Next Milestones
+    # Slide 11: Verification & Thank You
     pdf.add_page()
-    pdf.slide_title("9. Verification Status & Next Steps", "CI, Docker Compose & AWS Deployment Guide")
+    pdf.slide_title("10. Verification Status & Conclusion", "CI, Docker Compose & AWS Readiness")
     pdf.add_bullets([
-        "Implemented & Automated Locally:",
-        "- Lint (ruff), Alembic PostgreSQL schema migration, 34 passing pytest checks (1 optional local-clip skip).",
-        "- Covers split leakage, hostile uploads, ownership/IDOR, deletion, 24h expiry, explainer & dummy-ONNX E2E.",
-        "- React + TypeScript + Tailwind production build + GitHub Actions CI + AWS EC2/S3 deployment guide.",
-        "",
-        "Pending GPU Milestones:",
-        "- Run make_splits -> train_baseline -> run_ablations -> cross_dataset -> eval_robustness -> calibration -> export_onnx.",
-        "- Re-run build_model_card.py and this script to populate final verified slides.",
+        "Implemented & Verified:",
+        "- Ruff lint, Alembic PostgreSQL migration, 35 passing pytest checks (1 optional local-clip skip).",
+        "- React + TypeScript + Tailwind production build, GitHub Actions CI & AWS EC2/S3 deployment guide.",
+        "- Next: run GPU training/evaluation scripts and regenerate MODEL_CARD.md + this slide deck.",
     ])
+    pdf.ln(10)
+    pdf.set_font("Helvetica", "B", 26)
+    pdf.set_text_color(222, 255, 154)
+    pdf.cell(0, 12, "Thank You  |  Questions?", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 12)
+    pdf.set_text_color(170, 180, 190)
+    pdf.cell(0, 8, "Saksham Kapoor (22BKT0056)  |  saksham.kapoor2022@vitstudent.ac.in", align="C")
 
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
     pdf.output(str(output_pdf))
