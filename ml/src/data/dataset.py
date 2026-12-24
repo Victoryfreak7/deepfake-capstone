@@ -139,7 +139,7 @@ class DeepfakeClipDataset(Dataset):
         )
 
 
-def prewarm_clip_cache(datasets: Sequence[DeepfakeClipDataset], log_every: int = 50) -> int:
+def prewarm_clip_cache(datasets: Sequence[DeepfakeClipDataset], log_every: int = 10) -> int:
     """Populate missing deterministic clip cache entries once across datasets."""
     pending: List[Tuple[DeepfakeClipDataset, ManifestRow]] = []
     seen_paths: set[Path] = set()
@@ -175,7 +175,7 @@ def prewarm_clip_cache(datasets: Sequence[DeepfakeClipDataset], log_every: int =
         ds._load_or_extract_clip(row)
         if idx % max(log_every, 1) == 0 or idx == len(pending):
             dt = time.perf_counter() - t0
-            print(f"[cache]   cached {idx}/{len(pending)} clips ({dt:.1f}s)", flush=True)
+            print(f"[cache] Pre-warmed {idx}/{len(pending)} clips ({dt:.1f}s)", flush=True)
     return len(pending)
 
 

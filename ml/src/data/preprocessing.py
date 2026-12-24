@@ -57,16 +57,51 @@ def _read_frames_at_indices(video_path: str | Path, indices: Sequence[int]) -> T
     if fps <= 0.0 or not np.isfinite(fps):
         fps = 25.0
 
-    frames: List[np.ndarray] = []
-    for idx in indices:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
-        ok, frame = cap.read()
-        if ok and frame is not None:
-            frames.append(frame)
+    req_indices = [max(0, int(i)) for i in indices]
+    if not req_indices:
+        cap.release()
+        return [], fps
 
-    if not frames:
+    targets = sorted(set(req_indices))
+    target_set = set(targets)
+    max_idx = targets[-1]
+
+    captured: dict[int, np.ndarray] = {}
+    frame_idx = 0
+    while frame_idx <= max_idx:
+        if not cap.grab():
+            break
+        if frame_idx in target_set:
+            ok, frame = cap.retrieve()
+            if ok and frame is not None:
+                captured[frame_idx] = frame
+        frame_idx += 1
+
+    if len(captured) < len(targets):
+        for idx in targets:
+            if idx in captured:
+                continue
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if ok and frame is not None:
+                captured[idx] = frame
+
+    frames: List[np.ndarray] = []
+    if captured:
+        available_keys = sorted(captured.keys())
+        used_counts: dict[int, int] = {}
+        for idx in req_indices:
+            pick = idx
+            if pick not in captured:
+                earlier = [k for k in available_keys if k <= idx]
+                pick = earlier[-1] if earlier else available_keys[0]
+            seen = used_counts.get(pick, 0)
+            used_counts[pick] = seen + 1
+            frame = captured[pick]
+            frames.append(frame.copy() if seen > 0 else frame)
+    else:
         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-        while len(frames) < len(indices):
+        while len(frames) < len(req_indices):
             ok, frame = cap.read()
             if not ok or frame is None:
                 break
@@ -75,9 +110,9 @@ def _read_frames_at_indices(video_path: str | Path, indices: Sequence[int]) -> T
 
     if not frames:
         raise ValueError(f"No readable frames found in video: {video_path}")
-    while len(frames) < len(indices):
+    while len(frames) < len(req_indices):
         frames.append(frames[-1].copy())
-    return frames[: len(indices)], fps
+    return frames[: len(req_indices)], fps
 
 
 def _stabilize_clip_boxes(boxes: List[Optional[FaceBox]]) -> Optional[FaceBox]:

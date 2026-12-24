@@ -9,7 +9,11 @@ import numpy as np
 from ml.src.data.dataset import DeepfakeClipDataset, build_dataloaders, prewarm_clip_cache
 from ml.src.data.face_detection import FaceBox, HaarFaceDetector
 from ml.src.data.make_splits import ManifestRow
-from ml.src.data.preprocessing import extract_synchronized_clip, extract_synchronized_clip_from_frames
+from ml.src.data.preprocessing import (
+    _read_frames_at_indices,
+    extract_synchronized_clip,
+    extract_synchronized_clip_from_frames,
+)
 from ml.src.data.residual_motion import compute_residual_motion
 
 
@@ -190,3 +194,77 @@ def test_clip_cache_populates_and_skips_reextraction(tmp_path: Path, monkeypatch
     _ = next(iter(val_loader))
     _ = next(iter(test_loader))
     assert call_count == 4
+
+
+def test_read_frames_at_indices_exact_order_and_single_pass(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import preprocessing as prep_mod
+
+    vid = tmp_path / "numbered.mp4"
+    writer = cv2.VideoWriter(str(vid), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (64, 64))
+    for i in range(20):
+        frame = np.full((64, 64, 3), i * 12, dtype=np.uint8)
+        writer.write(frame)
+    writer.release()
+
+    orig_vc = prep_mod.cv2.VideoCapture
+    set_calls: list[tuple[int, float]] = []
+
+    class _SpyCapture:
+        def __init__(self, path: str) -> None:
+            self._cap = orig_vc(path)
+
+        def set(self, prop: int, val: float) -> bool:
+            set_calls.append((prop, val))
+            return self._cap.set(prop, val)
+
+        def __getattr__(self, name: str):
+            return getattr(self._cap, name)
+
+    monkeypatch.setattr(prep_mod.cv2, "VideoCapture", _SpyCapture)
+
+    # Sparse ascending indices + duplicate/out-of-order indices
+    for req in ([0, 3, 7, 12, 19], [2, 2, 15, 5, 15]):
+        frames, fps = _read_frames_at_indices(vid, req)
+        assert fps > 0
+        assert len(frames) == len(req)
+        for frame, expected_idx in zip(frames, req):
+            assert abs(float(frame.mean()) - expected_idx * 12) < 5.0
+    assert set_calls == []
+
+
+def test_haar_detector_high_res_downscale_and_small_frame_unchanged() -> None:
+    det = HaarFaceDetector(min_face_size=40)
+
+    # Blank 1080p frame returns None cleanly
+    blank_hd = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    assert det.detect_largest_face(blank_hd) is None
+
+    seen_calls: list[tuple[tuple[int, int], tuple[int, int]]] = []
+
+    class _StubCascade:
+        def __init__(self, boxes: np.ndarray) -> None:
+            self._boxes = boxes
+
+        def detectMultiScale(self, gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40)):  # noqa: N802,N803
+            seen_calls.append((gray.shape, tuple(minSize)))
+            return self._boxes
+
+    # > 480px frame downscales to max_dim == 480 and scales box back clamped to 1920x1080
+    det.detector = _StubCascade(np.array([[100, 50, 80, 80], [460, 250, 50, 50]], dtype=np.int32))
+    box_hd = det.detect_largest_face(blank_hd)
+    assert seen_calls[-1] == ((270, 480), (16, 16))
+    assert box_hd == FaceBox(x=400, y=200, w=320, h=320)
+
+    # Clamping near bottom-right edge
+    det.detector = _StubCascade(np.array([[460, 250, 50, 50]], dtype=np.int32))
+    box_edge = det.detect_largest_face(blank_hd)
+    assert box_edge is not None
+    assert 0 <= box_edge.x < 1920 and 0 <= box_edge.y < 1080
+    assert box_edge.x + box_edge.w <= 1920 and box_edge.y + box_edge.h <= 1080
+
+    # <= 480px frame keeps exact dimensions and minSize unchanged
+    small = np.zeros((240, 320, 3), dtype=np.uint8)
+    det.detector = _StubCascade(np.array([[10, 20, 50, 50]], dtype=np.int32))
+    box_small = det.detect_largest_face(small)
+    assert seen_calls[-1] == ((240, 320), (40, 40))
+    assert box_small == FaceBox(x=10, y=20, w=50, h=50)
