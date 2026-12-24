@@ -38,3 +38,13 @@ def test_user_a_cannot_read_start_explain_or_delete_user_b_job(test_env) -> None
 
     # User B still owns and can read their job
     assert client.get(f"/v1/jobs/{job_b['id']}", headers=headers_b).status_code == 200
+
+
+def test_register_rejects_password_over_72_utf8_bytes_cleanly(test_env) -> None:
+    client, _Session, _storage, _enqueued, _settings = test_env
+    resp = client.post(
+        "/v1/auth/register",
+        json={"email": "longpw@example.com", "password": "x" * 80},
+    )
+    assert resp.status_code == 400
+    assert "72" in resp.json()["detail"]

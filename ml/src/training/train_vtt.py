@@ -31,10 +31,15 @@ def _resolve_device() -> torch.device:
     return torch.device("cpu")
 
 
+def _cuda_amp_enabled(cfg: AppMLConfig, device: torch.device) -> bool:
+    return bool(cfg.training.amp and device.type == "cuda")
+
+
 def _evaluate_vtt(
     model: DualStreamVTT,
     loader: DataLoader,
     device: torch.device,
+    use_amp: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, List[str], int]:
     model.eval()
     logits_all: List[float] = []
@@ -54,10 +59,11 @@ def _evaluate_vtt(
             res_v = res[mask].to(device)
             y_v = labels[mask]
 
-            logits, app_l, mot_l, _weights = model(app_v, res_v)
-            logits_all.extend(logits.detach().cpu().numpy().tolist())
-            app_logits_all.extend(app_l.detach().cpu().numpy().tolist())
-            mot_logits_all.extend(mot_l.detach().cpu().numpy().tolist())
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                logits, app_l, mot_l, _weights = model(app_v, res_v)
+            logits_all.extend(logits.float().detach().cpu().numpy().tolist())
+            app_logits_all.extend(app_l.float().detach().cpu().numpy().tolist())
+            mot_logits_all.extend(mot_l.float().detach().cpu().numpy().tolist())
             labels_all.extend(y_v.long().numpy().tolist())
             for p, ok in zip(paths, mask.tolist()):
                 if ok:
@@ -109,6 +115,7 @@ def run_vtt_training(
     )
 
     device = _resolve_device()
+    use_amp = _cuda_amp_enabled(cfg, device)
     model = DualStreamVTT(
         model_cfg,
         image_size=cfg.preprocessing.image_size,
@@ -123,6 +130,7 @@ def run_vtt_training(
         weight_decay=cfg.training.weight_decay,
     )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(cfg.training.epochs, 1))
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
     best_val_score = -1.0
     patience = 0
@@ -140,16 +148,18 @@ def run_vtt_training(
             y_v = labels[mask].to(device)
 
             optimizer.zero_grad(set_to_none=True)
-            logits, app_logits, mot_logits, _weights = model(app_v, res_v)
-            loss = criterion(logits, y_v)
-            if model_cfg.mode == "fused" and model_cfg.aux_loss_weight > 0:
-                aux_loss = criterion(app_logits, y_v) + criterion(mot_logits, y_v)
-                loss = loss + model_cfg.aux_loss_weight * aux_loss
-            loss.backward()
-            optimizer.step()
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                logits, app_logits, mot_logits, _weights = model(app_v, res_v)
+                loss = criterion(logits, y_v)
+                if model_cfg.mode == "fused" and model_cfg.aux_loss_weight > 0:
+                    aux_loss = criterion(app_logits, y_v) + criterion(mot_logits, y_v)
+                    loss = loss + model_cfg.aux_loss_weight * aux_loss
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
         scheduler.step()
 
-        y_val, val_logits, _, _, _, _ = _evaluate_vtt(model, val_loader, device)
+        y_val, val_logits, _, _, _, _ = _evaluate_vtt(model, val_loader, device, use_amp=use_amp)
         val_probs = logits_to_probs(val_logits)
         val_metrics = compute_classification_metrics(y_val, val_probs, threshold=0.5)
         score = val_metrics.roc_auc if val_metrics.roc_auc > 0.0 else val_metrics.f1
@@ -174,12 +184,14 @@ def run_vtt_training(
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(ckpt["model_state_dict"])
 
-    y_val, val_logits, _, _, _, val_no_face = _evaluate_vtt(model, val_loader, device)
+    y_val, val_logits, _, _, _, val_no_face = _evaluate_vtt(model, val_loader, device, use_amp=use_amp)
     p_val = logits_to_probs(val_logits)
     threshold = select_optimal_threshold(y_val, p_val, criterion="f1")
     val_eval = compute_classification_metrics(y_val, p_val, threshold=threshold)
 
-    y_test, test_logits, test_app_l, test_mot_l, test_paths, test_no_face = _evaluate_vtt(model, test_loader, device)
+    y_test, test_logits, test_app_l, test_mot_l, test_paths, test_no_face = _evaluate_vtt(
+        model, test_loader, device, use_amp=use_amp
+    )
     p_test = logits_to_probs(test_logits)
     test_eval = compute_classification_metrics(y_test, p_test, threshold=threshold)
 
@@ -188,6 +200,7 @@ def run_vtt_training(
         "mode": model_cfg.mode,
         "seed": used_seed,
         "device": str(device),
+        "amp": use_amp,
         "threshold_selected_on": "validation",
         "threshold": threshold,
         "val_metrics": val_eval.to_dict(),

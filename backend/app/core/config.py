@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     inference_threshold: float = 0.5
     inference_temperature: float = 1.0
 
+    # Local-dev-only settings (only active when environment == "local_dev")
+    local_storage_dir: str = "artifacts/local_dev/storage"
+    local_api_base_url: str = "http://localhost:8000"
+
     explainer_api_key: str = ""
     explainer_base_url: str = "https://api.openai.com/v1"
     explainer_model: str = "gpt-4o-mini"

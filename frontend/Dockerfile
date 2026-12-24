@@ -7,8 +7,9 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm install --no-audit --no-fund
-COPY frontend/ ./
-RUN npm run build
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/src ./src
+RUN npm run typecheck && npm run build
 
 FROM nginx:1.27-alpine AS runtime
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf

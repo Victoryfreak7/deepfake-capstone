@@ -16,7 +16,7 @@
   white-space: nowrap !important;
 }
 
-:where(a:any-link, button, input, select, textarea):focus-visible {
+:where(a:any-link, button, input, select, textarea, [tabindex], summary, video):focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
 }

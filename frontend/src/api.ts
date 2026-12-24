@@ -5,19 +5,73 @@ import type {
   UserInfo,
 } from "./types";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") || "http://localhost:8000";
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ||
+  "http://localhost:8000";
 const TOKEN_STORAGE_KEY = "deepfake_capstone_jwt";
+const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
+
+export type SessionExpiredHandler = (message: string) => void;
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export class SessionExpiredError extends ApiError {
+  constructor(message: string = SESSION_EXPIRED_MESSAGE) {
+    super(message, 401);
+    this.name = "SessionExpiredError";
+  }
+}
+
+let sessionExpiredHandler: SessionExpiredHandler | null = null;
+
+export function setSessionExpiredHandler(
+  handler: SessionExpiredHandler | null,
+): () => void {
+  sessionExpiredHandler = handler;
+  return () => {
+    if (sessionExpiredHandler === handler) {
+      sessionExpiredHandler = null;
+    }
+  };
+}
 
 export function getStoredToken(): string | null {
-  return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  try {
+    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function setStoredToken(token: string | null): void {
-  if (token) {
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } else {
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  try {
+    if (token) {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage access restrictions
   }
+}
+
+export function resolveApiUrl(url: string): string {
+  if (url.startsWith("/")) {
+    return `${API_BASE}${url}`;
+  }
+  return url;
+}
+
+function isPublicAuthPath(path: string): boolean {
+  return path.startsWith("/v1/auth/login") || path.startsWith("/v1/auth/register");
 }
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -39,7 +93,20 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // ignore non-JSON error
     }
-    throw new Error(detail);
+
+    if (resp.status === 401 && !isPublicAuthPath(path)) {
+      const currentToken = getStoredToken();
+      if (!token || currentToken === token) {
+        setStoredToken(null);
+      }
+      // Only trigger session expiration if a newer token has not already replaced the expired one.
+      if (!token || getStoredToken() === null) {
+        sessionExpiredHandler?.(SESSION_EXPIRED_MESSAGE);
+        throw new SessionExpiredError(SESSION_EXPIRED_MESSAGE);
+      }
+    }
+
+    throw new ApiError(detail, resp.status);
   }
   if (resp.status === 204) {
     return undefined as T;
@@ -61,11 +128,15 @@ export async function loginUser(email: string, password: string): Promise<{ acce
   });
 }
 
-export async function fetchCurrentUser(): Promise<UserInfo> {
-  return apiRequest<UserInfo>("/v1/auth/me");
+export async function fetchCurrentUser(signal?: AbortSignal): Promise<UserInfo> {
+  return apiRequest<UserInfo>("/v1/auth/me", { signal });
 }
 
-export async function createJob(filename: string, contentType: string, consent: boolean): Promise<CreateJobResponse> {
+export async function createJob(
+  filename: string,
+  contentType: string,
+  consent: boolean,
+): Promise<CreateJobResponse> {
   return apiRequest<CreateJobResponse>("/v1/jobs", {
     method: "POST",
     body: JSON.stringify({ filename, content_type: contentType, consent }),
@@ -84,7 +155,7 @@ export function uploadToPresignedPost(
     formData.append("file", file);
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", url, true);
+    xhr.open("POST", resolveApiUrl(url), true);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
         onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
@@ -94,11 +165,19 @@ export function uploadToPresignedPost(
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress(100);
         resolve();
-      } else {
-        reject(new Error(`Storage upload failed with status ${xhr.status}`));
+        return;
       }
+      let detail = `Storage upload failed with status ${xhr.status}`;
+      try {
+        const parsed = JSON.parse(xhr.responseText) as { detail?: string };
+        if (parsed.detail) detail = parsed.detail;
+      } catch {
+        // ignore non-JSON storage response
+      }
+      reject(new Error(detail));
     };
     xhr.onerror = () => reject(new Error("Network error uploading file to storage."));
+    xhr.onabort = () => reject(new Error("Upload was aborted."));
     xhr.send(formData);
   });
 }
@@ -107,22 +186,28 @@ export async function startJob(jobId: string): Promise<JobRecord> {
   return apiRequest<JobRecord>(`/v1/jobs/${jobId}/start`, { method: "POST" });
 }
 
-export async function listJobs(): Promise<JobRecord[]> {
-  const data = await apiRequest<{ jobs: JobRecord[] }>("/v1/jobs");
+export async function listJobs(signal?: AbortSignal): Promise<JobRecord[]> {
+  const data = await apiRequest<{ jobs: JobRecord[] }>("/v1/jobs", { signal });
   return data.jobs;
 }
 
-export async function getJob(jobId: string): Promise<JobRecord> {
-  return apiRequest<JobRecord>(`/v1/jobs/${jobId}`);
+export async function getJob(jobId: string, signal?: AbortSignal): Promise<JobRecord> {
+  return apiRequest<JobRecord>(`/v1/jobs/${jobId}`, { signal });
 }
 
-export async function getVideoUrl(jobId: string): Promise<string> {
-  const data = await apiRequest<{ url: string }>(`/v1/jobs/${jobId}/video-url`);
-  return data.url;
+export async function getVideoUrl(jobId: string, signal?: AbortSignal): Promise<string> {
+  const data = await apiRequest<{ url: string }>(`/v1/jobs/${jobId}/video-url`, { signal });
+  return resolveApiUrl(data.url);
 }
 
-export async function requestExplanation(jobId: string): Promise<ExplanationOutput> {
-  return apiRequest<ExplanationOutput>(`/v1/jobs/${jobId}/explain`, { method: "POST" });
+export async function requestExplanation(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<ExplanationOutput> {
+  return apiRequest<ExplanationOutput>(`/v1/jobs/${jobId}/explain`, {
+    method: "POST",
+    signal,
+  });
 }
 
 export async function deleteJob(jobId: string): Promise<void> {

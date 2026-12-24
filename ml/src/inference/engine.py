@@ -10,7 +10,6 @@ import onnxruntime as ort
 
 from ml.src.data.face_detection import HaarFaceDetector, build_face_detector
 from ml.src.data.preprocessing import apply_imagenet_norm, extract_overlapping_clips
-from ml.src.evaluation.metrics import compute_classification_metrics
 
 
 @dataclass
@@ -66,6 +65,8 @@ def evaluate_clip_aggregation_on_validation(
     threshold: float = 0.5,
 ) -> Dict[str, Dict[str, float]]:
     """Compare clip aggregation strategies on validation videos."""
+    from ml.src.evaluation.metrics import compute_classification_metrics
+
     methods = ("mean", "max", "top_k_mean")
     report: Dict[str, Dict[str, float]] = {}
     video_ids = sorted(clip_scores_by_video.keys())

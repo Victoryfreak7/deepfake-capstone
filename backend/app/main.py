@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,20 +11,24 @@ from slowapi.errors import RateLimitExceeded
 from backend.app.api.v1.router import v1_router
 from backend.app.core.config import get_settings
 from backend.app.core.security import limiter
-from backend.app.core.storage import S3Storage
+from backend.app.core.storage import get_storage_backend
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
-    if settings.environment == "production" and "insecure" in settings.jwt_secret_key:
-        raise RuntimeError("Refusing to start production server with default JWT_SECRET_KEY.")
+    if settings.environment == "production" and (
+        "insecure" in settings.jwt_secret_key or len(settings.jwt_secret_key) < 32
+    ):
+        raise RuntimeError("Refusing to start production server with default or weak JWT_SECRET_KEY.")
     if settings.environment not in {"test"}:
         try:
-            storage = S3Storage(settings)
+            storage = get_storage_backend(settings)
             storage.ensure_bucket_exists(settings.parsed_cors_origins())
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Unable to ensure storage backend at startup: %s", exc)
     yield
 
 

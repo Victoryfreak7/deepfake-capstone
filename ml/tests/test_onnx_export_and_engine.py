@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -104,3 +106,15 @@ def test_clip_aggregation_and_val_comparison() -> None:
         labels_by_video={"v0": 0, "v1": 1},
     )
     assert val_eval["top_k_mean"]["roc_auc"] == 1.0
+
+
+def test_engine_imports_without_training_dependencies() -> None:
+    code = (
+        "import sys; "
+        "[sys.modules.__setitem__(m, None) for m in "
+        "('torch','torchvision','timm','sklearn','matplotlib','scipy')]; "
+        "from ml.src.inference.engine import ONNXDeepfakeEngine; "
+        "print('ISOLATION_OK')"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert "ISOLATION_OK" in proc.stdout

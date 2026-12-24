@@ -19,6 +19,11 @@ def register(request: Request, body: RegisterRequest, db: Session = Depends(get_
     email = body.email.strip().lower()
     if "@" not in email:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Valid email required.")
+    if len(body.password.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must not exceed 72 UTF-8 bytes.",
+        )
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered.")
 

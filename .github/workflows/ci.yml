@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install system ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libmagic1
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -54,7 +54,13 @@ jobs:
           pip install -r ml/requirements.txt -r backend/requirements.txt
 
       - name: Run Ruff lint
-        run: ruff check ml/src ml/tests backend/app backend/tests
+        run: ruff check ml/src ml/tests backend scripts/dev_server.py
+
+      - name: Verify backend import isolation (without ML training packages)
+        run: >-
+          python -c "import sys; [sys.modules.__setitem__(m, None) for m in
+          ('torch','torchvision','timm','sklearn','matplotlib','scipy')];
+          import backend.app.main, backend.app.worker.tasks; print('ISOLATION_OK')"
 
       - name: Run Alembic migration check against PostgreSQL
         env:
@@ -124,3 +130,8 @@ jobs:
           file: frontend/Dockerfile
           push: false
           tags: deepfake-frontend:ci
+
+      - name: Smoke-test API & Worker container imports
+        run: |
+          docker run --rm deepfake-api:ci python -c "import backend.app.main; print('API_OK')"
+          docker run --rm deepfake-worker:ci python -c "import backend.app.worker.tasks; print('WORKER_OK')"

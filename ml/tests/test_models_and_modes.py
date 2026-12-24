@@ -15,7 +15,9 @@ from ml.src.data.make_splits import ManifestRow
 from ml.src.models.baseline import FrameEfficientNetBaseline
 from ml.src.models.vtt_detector import DualStreamVTT
 from ml.src.training.run_ablations import summarize_ablation_runs
+from ml.src.training.train_baseline import _cuda_amp_enabled as _baseline_amp_enabled
 from ml.src.training.train_baseline import run_baseline_training
+from ml.src.training.train_vtt import _cuda_amp_enabled as _vtt_amp_enabled
 from ml.src.training.train_vtt import run_vtt_training
 
 
@@ -149,3 +151,84 @@ def test_ablation_markdown_reports_plainly_when_fusion_does_not_beat_appearance(
     assert payload["fusion_beats_appearance_only"] is False
     assert "did **not** beat `appearance_only`" in md
     assert json.dumps(payload)  # serializable
+
+
+def test_cuda_amp_wiring_and_cpu_safety(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+
+    cfg_amp_on = AppMLConfig(
+        preprocessing=PreprocessingConfig(num_frames=16, image_size=64),
+        model=ModelConfig(
+            mode="fused",
+            appearance_backbone="patch_vit",
+            pretrained_appearance=False,
+            embed_dim=32,
+            patch_size=16,
+            spatial_depth=1,
+            temporal_depth=1,
+            num_heads=2,
+            baseline_pretrained=False,
+        ),
+        training=TrainConfig(epochs=1, batch_size=2, num_workers=0, amp=True),
+    )
+    cfg_amp_off = replace(cfg_amp_on, training=replace(cfg_amp_on.training, amp=False))
+
+    for helper in (_baseline_amp_enabled, _vtt_amp_enabled):
+        assert helper(cfg_amp_on, torch.device("cuda")) is True
+        assert helper(cfg_amp_off, torch.device("cuda")) is False
+        assert helper(cfg_amp_on, torch.device("cpu")) is False
+        assert helper(cfg_amp_on, torch.device("mps")) is False
+
+    rows: List[ManifestRow] = []
+    for split, start_idx in [("train", 0), ("val", 2), ("test", 4)]:
+        for offset in range(2):
+            idx = start_idx + offset
+            vp = tmp_path / f"amp_vid_{idx}.mp4"
+            _write_synthetic_face_video(vp, is_fake=bool(offset % 2))
+            rows.append(ManifestRow(str(vp), "dfdc", offset % 2, f"amp_src_{idx}", split))
+
+    def fake_extract(video_path, num_frames=16, image_size=64, **_kwargs):
+        base = np.full((num_frames, image_size, image_size, 3), 0.5, dtype=np.float32)
+        res = np.zeros_like(base)
+        return ClipExtractionResult(base, res, True, num_frames, num_frames, 0.0, 1.6)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+
+    autocast_calls: List[tuple[str, bool]] = []
+    scaler_calls: List[tuple[str, bool]] = []
+    orig_autocast = torch.amp.autocast
+    orig_scaler = torch.amp.GradScaler
+
+    def spy_autocast(device_type: str, *args, enabled: bool = True, **kwargs):
+        autocast_calls.append((device_type, enabled))
+        return orig_autocast(device_type, *args, enabled=enabled, **kwargs)
+
+    def spy_scaler(device: str = "cuda", *args, enabled: bool = True, **kwargs):
+        scaler_calls.append((device, enabled))
+        return orig_scaler(device, *args, enabled=enabled, **kwargs)
+
+    monkeypatch.setattr(torch.amp, "autocast", spy_autocast)
+    monkeypatch.setattr(torch.amp, "GradScaler", spy_scaler)
+
+    base_res = run_baseline_training(
+        cfg_amp_on,
+        rows=rows,
+        output_json=tmp_path / "base_amp.json",
+        checkpoint_path=tmp_path / "base_amp.pt",
+        seed=42,
+    )
+    vtt_res = run_vtt_training(
+        cfg_amp_on,
+        rows=rows,
+        output_json=tmp_path / "vtt_amp.json",
+        checkpoint_path=tmp_path / "vtt_amp.pt",
+        mode="fused",
+        seed=42,
+    )
+    assert base_res["amp"] is False
+    assert vtt_res["amp"] is False
+    assert len(scaler_calls) == 2
+    assert all(dev == "cuda" and enabled is False for dev, enabled in scaler_calls)
+    assert len(autocast_calls) > 0
+    assert all(dev == "cuda" and enabled is False for dev, enabled in autocast_calls)

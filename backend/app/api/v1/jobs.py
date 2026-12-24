@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.api.deps import get_current_user, get_owned_job, get_storage
 from backend.app.core.config import Settings, get_settings
@@ -31,8 +31,44 @@ from backend.app.worker.queue import get_task_queue
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
-def get_enqueue_fn(settings: Settings = Depends(get_settings)) -> Callable[[str], str]:
+def _has_active_redis_worker(settings: Settings) -> bool:
+    try:
+        from redis import Redis
+        from rq import Queue, Worker
+
+        conn = Redis.from_url(settings.redis_url, socket_connect_timeout=0.3, socket_timeout=0.3)
+        conn.ping()
+        queue = Queue(name=settings.rq_queue_name, connection=conn)
+        return Worker.count(queue=queue) > 0
+    except Exception:
+        return False
+
+
+def get_enqueue_fn(
+    background_tasks: BackgroundTasks,
+    settings: Settings = Depends(get_settings),
+    storage: StorageProtocol = Depends(get_storage),
+    db: Session = Depends(get_db),
+) -> Callable[[str], str]:
     def _enqueue(job_id: str) -> str:
+        if settings.environment == "local_dev" and not _has_active_redis_worker(settings):
+            from backend.app.worker.tasks import process_video_job
+
+            session_factory = sessionmaker(
+                bind=db.get_bind(),
+                autocommit=False,
+                autoflush=False,
+                expire_on_commit=False,
+            )
+            background_tasks.add_task(
+                process_video_job,
+                job_id,
+                settings=settings,
+                storage=storage,
+                session_factory=session_factory,
+            )
+            return f"local-{job_id}"
+
         queue = get_task_queue(settings)
         rq_job = queue.enqueue(
             "backend.app.worker.tasks.process_video_job",

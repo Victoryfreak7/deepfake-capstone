@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 libmagic1 \
+    && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10002 worker \
@@ -30,4 +30,4 @@ COPY configs /app/configs
 RUN mkdir -p /app/models && chown -R worker:worker /app
 USER worker
 
-CMD ["rq", "worker", "--url", "${REDIS_URL}", "${RQ_QUEUE_NAME}"]
+CMD ["sh", "-c", "exec rq worker --url \"${REDIS_URL:-redis://redis:6379/0}\" \"${RQ_QUEUE_NAME:-inference}\""]

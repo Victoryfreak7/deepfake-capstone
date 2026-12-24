@@ -25,10 +25,15 @@ def _resolve_device() -> torch.device:
     return torch.device("cpu")
 
 
+def _cuda_amp_enabled(cfg: AppMLConfig, device: torch.device) -> bool:
+    return bool(cfg.training.amp and device.type == "cuda")
+
+
 def _evaluate_baseline(
     model: FrameEfficientNetBaseline,
     loader: DataLoader,
     device: torch.device,
+    use_amp: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, int]:
     model.eval()
     probs_all: List[float] = []
@@ -43,8 +48,9 @@ def _evaluate_baseline(
                 continue
             app_valid = app[mask].to(device)
             labels_valid = labels[mask]
-            video_probs, _frame_logits = model(app_valid)
-            probs_all.extend(video_probs.detach().cpu().numpy().tolist())
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                video_probs, _frame_logits = model(app_valid)
+            probs_all.extend(video_probs.float().detach().cpu().numpy().tolist())
             labels_all.extend(labels_valid.long().numpy().tolist())
 
     return np.array(labels_all, dtype=np.int32), np.array(probs_all, dtype=np.float64), no_face_count
@@ -82,6 +88,7 @@ def run_baseline_training(
     )
 
     device = _resolve_device()
+    use_amp = _cuda_amp_enabled(cfg, device)
     model = FrameEfficientNetBaseline(pretrained=cfg.model.baseline_pretrained).to(device)
     pos_weight = compute_pos_weight(train_rows) if cfg.training.use_class_weights else 1.0
     optimizer = torch.optim.AdamW(
@@ -89,6 +96,7 @@ def run_baseline_training(
         lr=cfg.training.learning_rate,
         weight_decay=cfg.training.weight_decay,
     )
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
     best_val_auc = -1.0
     patience = 0
@@ -106,16 +114,19 @@ def run_baseline_training(
             app_v = app[mask].to(device)
             y_v = labels[mask].to(device)
             optimizer.zero_grad(set_to_none=True)
-            video_probs, _ = model(app_v)
-            p = torch.clamp(video_probs, 1e-6, 1.0 - 1e-6)
-            weights = torch.where(y_v > 0.5, torch.full_like(y_v, pos_weight), torch.ones_like(y_v))
-            loss = -(weights * (y_v * torch.log(p) + (1.0 - y_v) * torch.log(1.0 - p))).mean()
-            loss.backward()
-            optimizer.step()
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                video_probs, _ = model(app_v)
+                p = torch.clamp(video_probs.float(), 1e-6, 1.0 - 1e-6)
+                y_f = y_v.float()
+                weights = torch.where(y_f > 0.5, torch.full_like(y_f, pos_weight), torch.ones_like(y_f))
+                loss = -(weights * (y_f * torch.log(p) + (1.0 - y_f) * torch.log(1.0 - p))).mean()
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
             running_loss += float(loss.item()) * y_v.size(0)
             seen += int(y_v.size(0))
 
-        y_val, p_val, _ = _evaluate_baseline(model, val_loader, device)
+        y_val, p_val, _ = _evaluate_baseline(model, val_loader, device, use_amp=use_amp)
         val_metrics = compute_classification_metrics(y_val, p_val, threshold=0.5)
         score = val_metrics.roc_auc if val_metrics.roc_auc > 0.0 else val_metrics.f1
         if score > best_val_auc:
@@ -137,17 +148,18 @@ def run_baseline_training(
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(ckpt["model_state_dict"])
 
-    y_val, p_val, val_no_face = _evaluate_baseline(model, val_loader, device)
+    y_val, p_val, val_no_face = _evaluate_baseline(model, val_loader, device, use_amp=use_amp)
     val_threshold = select_optimal_threshold(y_val, p_val, criterion="f1")
     val_eval = compute_classification_metrics(y_val, p_val, threshold=val_threshold)
 
-    y_test, p_test, test_no_face = _evaluate_baseline(model, test_loader, device)
+    y_test, p_test, test_no_face = _evaluate_baseline(model, test_loader, device, use_amp=use_amp)
     test_eval = compute_classification_metrics(y_test, p_test, threshold=val_threshold)
 
     payload: Dict[str, object] = {
         "model": "efficientnet_b0_frame_avg",
         "seed": used_seed,
         "device": str(device),
+        "amp": use_amp,
         "threshold_selected_on": "validation",
         "threshold": val_threshold,
         "val_metrics": val_eval.to_dict(),

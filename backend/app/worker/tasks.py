@@ -4,21 +4,24 @@ import logging
 import resource
 import sys
 import tempfile
+import threading
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.config import Settings, get_settings
-from backend.app.core.storage import S3Storage, StorageProtocol
+from backend.app.core.dummy_onnx import ensure_dummy_onnx_model
+from backend.app.core.storage import StorageProtocol, get_storage_backend
 from backend.app.db.models import Job
 from backend.app.db.session import SessionLocal
 from backend.app.services.validation import UploadValidationError, validate_media_file
 from ml.src.inference.engine import ONNXDeepfakeEngine
 
 logger = logging.getLogger(__name__)
+_LOCAL_DEV_LOCK = threading.Lock()
 
 
 def _apply_worker_memory_limit(max_memory_mb: int) -> None:
@@ -71,12 +74,18 @@ def execute_job(
                 max_fps=settings.max_video_fps,
             )
 
-            infer_engine = engine or _get_engine(
-                settings.onnx_model_path,
-                settings.model_version,
-                settings.inference_threshold,
-                settings.inference_temperature,
-            )
+            infer_engine = engine
+            if infer_engine is None:
+                onnx_path = Path(settings.onnx_model_path)
+                if settings.environment == "local_dev" and not onnx_path.exists():
+                    logger.info("Auto-generating tiny dummy ONNX model for local_dev at %s", onnx_path)
+                    ensure_dummy_onnx_model(onnx_path)
+                infer_engine = _get_engine(
+                    str(onnx_path),
+                    settings.model_version,
+                    settings.inference_threshold,
+                    settings.inference_temperature,
+                )
             result = infer_engine.predict_video(local_video)
 
         job.result_json = result
@@ -103,13 +112,31 @@ def execute_job(
         return job
 
 
-def process_video_job(job_id: str) -> str:
-    """RQ task entrypoint executed inside the worker process."""
-    settings = get_settings()
-    storage = S3Storage(settings)
-    db = SessionLocal()
-    try:
-        job = execute_job(job_id=job_id, db=db, storage=storage, settings=settings)
-        return job.status
-    finally:
-        db.close()
+def process_video_job(
+    job_id: str,
+    settings: Optional[Settings] = None,
+    storage: Optional[StorageProtocol] = None,
+    session_factory: Optional[sessionmaker[Session]] = None,
+) -> str:
+    """RQ task entrypoint (and in-process local_dev BackgroundTasks entrypoint)."""
+    active_settings = settings or get_settings()
+    active_storage = storage or get_storage_backend(active_settings)
+    factory = session_factory or SessionLocal
+
+    def _run() -> str:
+        db = factory()
+        try:
+            job = execute_job(
+                job_id=job_id,
+                db=db,
+                storage=active_storage,
+                settings=active_settings,
+            )
+            return job.status
+        finally:
+            db.close()
+
+    if active_settings.environment == "local_dev":
+        with _LOCAL_DEV_LOCK:
+            return _run()
+    return _run()

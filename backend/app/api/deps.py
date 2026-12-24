@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.security import decode_access_token
-from backend.app.core.storage import S3Storage, StorageProtocol
+from backend.app.core.storage import StorageProtocol, get_storage_backend
 from backend.app.db.models import Job, User
 from backend.app.db.session import get_db
 
@@ -15,7 +15,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_storage(settings: Settings = Depends(get_settings)) -> StorageProtocol:
-    return S3Storage(settings)
+    return get_storage_backend(settings)
 
 
 def get_current_user(

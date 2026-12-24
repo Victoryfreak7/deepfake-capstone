@@ -27,6 +27,7 @@ services:
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin123}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost:8080}
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -38,6 +39,34 @@ services:
       timeout: 5s
       retries: 10
 
+  minio-init:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: "no"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin123}
+      S3_BUCKET: ${S3_BUCKET:-deepfake-uploads}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost:8080}
+    command:
+      - python
+      - -c
+      - |
+        from backend.app.core.config import get_settings
+        from backend.app.core.storage import S3Storage
+        s = get_settings()
+        S3Storage(s).ensure_bucket_exists(s.parsed_cors_origins())
+        print("MinIO bucket initialized:", s.s3_bucket)
+    depends_on:
+      minio:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -46,34 +75,46 @@ services:
       - path: .env
         required: false
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-deepfake}:${POSTGRES_PASSWORD:-change-me-local-dev-only}@postgres:5432/${POSTGRES_DB:-deepfake_capstone}
       REDIS_URL: redis://redis:6379/0
+      RQ_QUEUE_NAME: ${RQ_QUEUE_NAME:-inference}
       S3_ENDPOINT_URL: http://minio:9000
       S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://localhost:9000}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin123}
       S3_BUCKET: ${S3_BUCKET:-deepfake-uploads}
+      S3_REGION: ${S3_REGION:-us-east-1}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-insecure-secret-override-via-env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost:8080}
     ports:
       - "8000:8000"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
 
   worker:
     build:
       context: .
       dockerfile: backend/Dockerfile.worker
-    command: ["sh", "-c", "rq worker --url \"$REDIS_URL\" \"$RQ_QUEUE_NAME\""]
+    command: ["sh", "-c", "exec rq worker --url \"$REDIS_URL\" \"$RQ_QUEUE_NAME\""]
     env_file:
       - path: .env
         required: false
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-deepfake}:${POSTGRES_PASSWORD:-change-me-local-dev-only}@postgres:5432/${POSTGRES_DB:-deepfake_capstone}
       REDIS_URL: redis://redis:6379/0
       RQ_QUEUE_NAME: ${RQ_QUEUE_NAME:-inference}
@@ -81,7 +122,11 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin123}
       S3_BUCKET: ${S3_BUCKET:-deepfake-uploads}
+      S3_REGION: ${S3_REGION:-us-east-1}
       ONNX_MODEL_PATH: ${ONNX_MODEL_PATH:-/app/models/vtt_detector.onnx}
+      MODEL_VERSION: ${MODEL_VERSION:-vtt-v1-untrained}
+      INFERENCE_THRESHOLD: ${INFERENCE_THRESHOLD:-0.5}
+      INFERENCE_TEMPERATURE: ${INFERENCE_TEMPERATURE:-1.0}
       WORKER_MAX_MEMORY_MB: ${WORKER_MAX_MEMORY_MB:-2048}
     volumes:
       - ./artifacts:/app/models:ro
@@ -89,13 +134,25 @@ services:
     cpus: "2.0"
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os; from redis import Redis; from rq import Queue, Worker; c = Redis.from_url(os.environ['REDIS_URL']); c.ping(); assert Worker.count(queue=Queue(os.environ.get('RQ_QUEUE_NAME', 'inference'), connection=c)) >= 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
 
   frontend:
     build:
@@ -106,7 +163,8 @@ services:
     ports:
       - "3000:8080"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   pg_data:
