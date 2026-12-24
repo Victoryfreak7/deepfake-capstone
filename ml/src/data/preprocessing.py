@@ -1,0 +1,246 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
+
+import cv2
+import numpy as np
+
+from ml.src.data.face_detection import FaceBox, HaarFaceDetector, build_face_detector
+from ml.src.data.residual_motion import compute_residual_motion
+
+IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+
+@dataclass
+class ClipExtractionResult:
+    appearance: Optional[np.ndarray]  # [T, H, W, 3] float32 in [0, 1]
+    residual: Optional[np.ndarray]    # [T, H, W, 3] float32 in [0, 1]
+    face_detected: bool
+    detected_frame_count: int
+    total_frame_count: int
+    start_sec: float
+    end_sec: float
+
+
+def normalize_rgb_crop(crop_bgr: np.ndarray, image_size: int = 224) -> np.ndarray:
+    rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
+    resized = cv2.resize(rgb, (image_size, image_size), interpolation=cv2.INTER_AREA)
+    return resized.astype(np.float32) / 255.0
+
+
+def apply_imagenet_norm(frames_0_1: np.ndarray) -> np.ndarray:
+    """Normalize [T, H, W, 3] RGB values from [0, 1] using ImageNet mean/std."""
+    return ((frames_0_1 - IMAGENET_MEAN) / IMAGENET_STD).astype(np.float32)
+
+
+def read_video_metadata(video_path: str | Path) -> Tuple[int, float, float]:
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise ValueError(f"Unable to open video: {video_path}")
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+    cap.release()
+    if fps <= 0.0 or not np.isfinite(fps):
+        fps = 25.0
+    duration_sec = total_frames / fps if total_frames > 0 else 0.0
+    return total_frames, fps, duration_sec
+
+
+def _read_frames_at_indices(video_path: str | Path, indices: Sequence[int]) -> Tuple[List[np.ndarray], float]:
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise ValueError(f"Unable to open video: {video_path}")
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+    if fps <= 0.0 or not np.isfinite(fps):
+        fps = 25.0
+
+    frames: List[np.ndarray] = []
+    for idx in indices:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            frames.append(frame)
+
+    if not frames:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        while len(frames) < len(indices):
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                break
+            frames.append(frame)
+    cap.release()
+
+    if not frames:
+        raise ValueError(f"No readable frames found in video: {video_path}")
+    while len(frames) < len(indices):
+        frames.append(frames[-1].copy())
+    return frames[: len(indices)], fps
+
+
+def _stabilize_clip_boxes(boxes: List[Optional[FaceBox]]) -> Optional[FaceBox]:
+    """Compute a clip-wide smoothed face bounding box (median center + max extent) for spatial synchronization."""
+    valid = [b for b in boxes if b is not None]
+    if not valid:
+        return None
+    cx = int(np.median([b.x + b.w / 2.0 for b in valid]))
+    cy = int(np.median([b.y + b.h / 2.0 for b in valid]))
+    side = int(np.percentile([max(b.w, b.h) for b in valid], 75))
+    side = max(side, 16)
+    return FaceBox(x=cx - side // 2, y=cy - side // 2, w=side, h=side)
+
+
+def extract_synchronized_clip_from_frames(
+    raw_frames: Sequence[np.ndarray],
+    detector: HaarFaceDetector,
+    image_size: int = 224,
+    face_margin: float = 0.15,
+    min_detected_frames: int = 1,
+    start_sec: float = 0.0,
+    end_sec: float = 0.0,
+) -> ClipExtractionResult:
+    if not raw_frames:
+        raise ValueError("raw_frames must not be empty")
+
+    boxes = [detector.detect_largest_face(frame) for frame in raw_frames]
+    detected_count = sum(1 for b in boxes if b is not None)
+    if detected_count < min_detected_frames:
+        return ClipExtractionResult(
+            appearance=None,
+            residual=None,
+            face_detected=False,
+            detected_frame_count=detected_count,
+            total_frame_count=len(raw_frames),
+            start_sec=start_sec,
+            end_sec=end_sec,
+        )
+
+    anchor_box = _stabilize_clip_boxes(boxes)
+    assert anchor_box is not None
+    crops: List[np.ndarray] = []
+    for frame in raw_frames:
+        h, w = frame.shape[:2]
+        expanded = anchor_box.expand(face_margin, img_width=w, img_height=h)
+        ys, xs = expanded.as_slices()
+        crop = frame[ys, xs]
+        crops.append(normalize_rgb_crop(crop, image_size=image_size))
+
+    appearance = np.stack(crops, axis=0).astype(np.float32)
+    residual = compute_residual_motion(appearance)
+    return ClipExtractionResult(
+        appearance=appearance,
+        residual=residual,
+        face_detected=True,
+        detected_frame_count=detected_count,
+        total_frame_count=len(raw_frames),
+        start_sec=start_sec,
+        end_sec=end_sec,
+    )
+
+
+def extract_synchronized_clip(
+    video_path: str | Path,
+    num_frames: int = 16,
+    image_size: int = 224,
+    face_margin: float = 0.15,
+    min_detected_frames: int = 1,
+    detector: Optional[HaarFaceDetector] = None,
+    detector_name: str = "haar",
+    min_face_size: int = 40,
+) -> ClipExtractionResult:
+    det = detector or build_face_detector(detector_name, min_face_size=min_face_size)
+    total_frames, fps, duration_sec = read_video_metadata(video_path)
+    if total_frames > 0:
+        indices = np.linspace(0, max(total_frames - 1, 0), num_frames, dtype=int).tolist()
+    else:
+        indices = list(range(num_frames))
+    raw_frames, fps = _read_frames_at_indices(video_path, indices)
+    end_sec = duration_sec if duration_sec > 0 else len(raw_frames) / max(fps, 1.0)
+    return extract_synchronized_clip_from_frames(
+        raw_frames=raw_frames,
+        detector=det,
+        image_size=image_size,
+        face_margin=face_margin,
+        min_detected_frames=min_detected_frames,
+        start_sec=0.0,
+        end_sec=float(end_sec),
+    )
+
+
+def extract_overlapping_clips(
+    video_path: str | Path,
+    num_frames: int = 16,
+    stride: int = 8,
+    image_size: int = 224,
+    face_margin: float = 0.15,
+    min_detected_frames: int = 1,
+    detector: Optional[HaarFaceDetector] = None,
+    max_clips: int = 32,
+) -> List[ClipExtractionResult]:
+    """
+    Decode video once and extract overlapping 16-frame face-synchronized clips with exact timestamps.
+    """
+    det = detector or build_face_detector("haar")
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise ValueError(f"Unable to open video: {video_path}")
+
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+    if fps <= 0.0 or not np.isfinite(fps):
+        fps = 25.0
+
+    all_frames: List[np.ndarray] = []
+    while True:
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            break
+        all_frames.append(frame)
+    cap.release()
+
+    if not all_frames:
+        raise ValueError(f"No readable frames found in video: {video_path}")
+
+    n = len(all_frames)
+    if n <= num_frames:
+        indices = np.linspace(0, n - 1, num_frames, dtype=int).tolist()
+        clip_frames = [all_frames[i] for i in indices]
+        return [
+            extract_synchronized_clip_from_frames(
+                raw_frames=clip_frames,
+                detector=det,
+                image_size=image_size,
+                face_margin=face_margin,
+                min_detected_frames=min_detected_frames,
+                start_sec=0.0,
+                end_sec=round(n / fps, 3),
+            )
+        ]
+
+    # Sample clip start indices covering the video evenly up to max_clips
+    step = max(1, stride)
+    starts = list(range(0, max(1, n - num_frames + 1), step))
+    last_start = n - num_frames
+    if starts[-1] != last_start:
+        starts.append(last_start)
+    if len(starts) > max_clips:
+        pick = np.linspace(0, len(starts) - 1, max_clips, dtype=int)
+        starts = [starts[i] for i in pick]
+
+    results: List[ClipExtractionResult] = []
+    for start_idx in starts:
+        end_idx = start_idx + num_frames - 1
+        clip_frames = all_frames[start_idx : start_idx + num_frames]
+        results.append(
+            extract_synchronized_clip_from_frames(
+                raw_frames=clip_frames,
+                detector=det,
+                image_size=image_size,
+                face_margin=face_margin,
+                min_detected_frames=min_detected_frames,
+                start_sec=round(start_idx / fps, 3),
+                end_sec=round((end_idx + 1) / fps, 3),
+            )
+        )
+    return results
