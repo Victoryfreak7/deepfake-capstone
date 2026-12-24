@@ -14,3 +14,4 @@ tqdm==4.70.2
 pillow==13.0.0
 pytest==9.2.0
 ruff==0.17.8
+fpdf2==2.9.0
