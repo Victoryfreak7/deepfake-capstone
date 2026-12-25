@@ -8,27 +8,14 @@ from typing import Optional
 import numpy as np
 import pytest
 
+from backend.app.core.dummy_onnx import ensure_dummy_onnx_model
 from backend.app.worker.tasks import execute_job
-from ml.src.config import ModelConfig
 from ml.src.data.face_detection import FaceBox, HaarFaceDetector
 from ml.src.inference.engine import ONNXDeepfakeEngine
-from ml.src.inference.export_onnx import export_vtt_to_onnx
-from ml.src.models.vtt_detector import DualStreamVTT
 
 
 def _build_dummy_onnx(onnx_path: Path) -> None:
-    cfg = ModelConfig(
-        mode="fused",
-        appearance_backbone="patch_vit",
-        pretrained_appearance=False,
-        embed_dim=32,
-        patch_size=16,
-        spatial_depth=1,
-        temporal_depth=1,
-        num_heads=2,
-    )
-    model = DualStreamVTT(cfg, image_size=64, num_frames=16)
-    export_vtt_to_onnx(model, onnx_path, num_frames=16, image_size=64, atol=1e-4)
+    ensure_dummy_onnx_model(onnx_path, num_frames=16, image_size=64)
 
 
 def _generate_no_face_clip(dst: Path) -> None:

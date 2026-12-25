@@ -93,6 +93,7 @@ def test_env(tmp_path: Path):
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[get_enqueue_fn] = lambda: (lambda jid: enqueued_ids.append(jid) or jid)
 
-    client = TestClient(app)
-    yield client, TestingSession, storage, enqueued_ids, settings
+    with TestClient(app) as client:
+        yield client, TestingSession, storage, enqueued_ids, settings
     app.dependency_overrides.clear()
+    engine.dispose()
