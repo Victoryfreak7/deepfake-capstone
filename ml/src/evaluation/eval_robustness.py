@@ -228,7 +228,12 @@ def main() -> None:
     ).to(device)
     model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
-    detector = build_face_detector(cfg.preprocessing.face_detector, cfg.preprocessing.min_face_size)
+    detector = build_face_detector(
+        cfg.preprocessing.face_detector,
+        cfg.preprocessing.min_face_size,
+        yunet_model_path=cfg.preprocessing.yunet_model_path,
+        score_threshold=cfg.preprocessing.face_score_threshold,
+    )
 
     def _scorer(video_path: Path) -> Tuple[bool, float]:
         clip = extract_synchronized_clip(

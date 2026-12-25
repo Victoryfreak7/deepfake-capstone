@@ -29,7 +29,12 @@ def _score_rows_with_vtt(
     cfg: AppMLConfig,
     device: torch.device,
 ) -> Tuple[List[Dict[str, object]], int]:
-    detector = build_face_detector(cfg.preprocessing.face_detector, cfg.preprocessing.min_face_size)
+    detector = build_face_detector(
+        cfg.preprocessing.face_detector,
+        cfg.preprocessing.min_face_size,
+        yunet_model_path=cfg.preprocessing.yunet_model_path,
+        score_threshold=cfg.preprocessing.face_score_threshold,
+    )
     model.eval()
     records: List[Dict[str, object]] = []
     no_face = 0
@@ -76,7 +81,12 @@ def _score_rows_with_baseline(
     cfg: AppMLConfig,
     device: torch.device,
 ) -> Tuple[np.ndarray, np.ndarray, int]:
-    detector = build_face_detector(cfg.preprocessing.face_detector, cfg.preprocessing.min_face_size)
+    detector = build_face_detector(
+        cfg.preprocessing.face_detector,
+        cfg.preprocessing.min_face_size,
+        yunet_model_path=cfg.preprocessing.yunet_model_path,
+        score_threshold=cfg.preprocessing.face_score_threshold,
+    )
     model.eval()
     labels: List[int] = []
     probs: List[float] = []

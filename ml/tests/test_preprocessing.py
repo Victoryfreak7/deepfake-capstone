@@ -268,3 +268,19 @@ def test_haar_detector_high_res_downscale_and_small_frame_unchanged() -> None:
     box_small = det.detect_largest_face(small)
     assert seen_calls[-1] == ((240, 320), (40, 40))
     assert box_small == FaceBox(x=10, y=20, w=50, h=50)
+
+
+def test_yunet_detector_validation_and_blank_frame(tmp_path: Path) -> None:
+    import pytest
+
+    from ml.src.data.face_detection import DEFAULT_YUNET_MODEL_PATH, build_face_detector
+
+    with pytest.raises(ValueError, match="Unsupported face detector"):
+        build_face_detector("unknown")
+    with pytest.raises(FileNotFoundError, match="YuNet model weights not found"):
+        build_face_detector("yunet", yunet_model_path=tmp_path / "missing.onnx")
+
+    if DEFAULT_YUNET_MODEL_PATH.exists():
+        det = build_face_detector("yunet", min_face_size=40, score_threshold=0.6)
+        blank = np.zeros((360, 640, 3), dtype=np.uint8)
+        assert det.detect_largest_face(blank) is None

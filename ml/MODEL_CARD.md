@@ -45,7 +45,8 @@ Every numeric metric in this model card is populated exclusively from JSON artif
 | `frame_drop_25pct` | 0.9201 | 1.0000 | 4 |
 
 ## 7. Calibration (`ml/results/calibration.json`)
-- **Temperature (`val`-fit):** `4.366096` | **Test ECE Before:** `0.118151` | **Test ECE After:** `0.197302`
+- **Temperature (`val`-fit):** `4.366096` | **Threshold (unscaled → scaled, `val`-fit):** `0.11` → `0.35` | **Test ECE Before:** `0.118151` | **Test ECE After:** `0.197302`
+- **Post-scaling Test Metrics:** Acc=0.8571, F1=0.9130, Recall=1.0000, Specificity=0.4286, CM=`[[6, 8], [0, 42]]`
 
 ## 8. ONNX & Quantization Benchmark (`ml/results/onnx_benchmark.json`)
 - **Hardware:** `Linux x86_64 (x86_64)` | **FP32 Size MB:** `36.4331` | **INT8 Size MB:** `10.2583` | **Parity Max Abs Diff:** `1.9073486328125e-06`

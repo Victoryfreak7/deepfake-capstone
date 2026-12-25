@@ -425,3 +425,26 @@ def test_gradient_accumulation_and_mps_amp_helpers(tmp_path: Path, monkeypatch, 
     assert vtt_out["gradient_accumulation_steps"] == 2
     assert clip_norms == [1.0, 1.0]
     assert "step 2/3" in out_text
+
+
+def test_efficientnet_b0_temporal_vtt_forward_backward() -> None:
+    cfg = ModelConfig(
+        mode="fused",
+        appearance_backbone="efficientnet_b0",
+        pretrained_appearance=False,
+        embed_dim=48,
+        patch_size=16,
+        spatial_depth=1,
+        temporal_depth=1,
+        num_heads=3,
+    )
+    model = DualStreamVTT(cfg, image_size=64, num_frames=4)
+    app = torch.randn(2, 4, 3, 64, 64)
+    res = torch.randn(2, 4, 3, 64, 64)
+    logits, app_logits, mot_logits, weights = model(app, res)
+    assert logits.shape == (2,)
+    assert app_logits.shape == (2,)
+    assert mot_logits.shape == (2,)
+    assert weights.shape == (2, 2)
+    (logits.sum() + app_logits.sum() + mot_logits.sum()).backward()
+    assert model.appearance_stream.frame_encoder.proj.weight.grad is not None

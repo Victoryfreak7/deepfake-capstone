@@ -3,7 +3,7 @@ from __future__ import annotations
 import timm
 import torch
 from torch import nn
-from torchvision.models import ViT_B_16_Weights, vit_b_16
+from torchvision.models import EfficientNet_B0_Weights, ViT_B_16_Weights, efficientnet_b0, vit_b_16
 
 from ml.src.models.transformer_blocks import TransformerEncoderBlock
 
@@ -97,6 +97,23 @@ class TimmViTFrameEncoder(nn.Module):
         return self.proj(feats)
 
 
+class EfficientNetB0FrameEncoder(nn.Module):
+    """Pretrained torchvision EfficientNet-B0 frame encoder projected to embed_dim for temporal attention."""
+
+    def __init__(self, embed_dim: int = 192, pretrained: bool = True) -> None:
+        super().__init__()
+        weights = EfficientNet_B0_Weights.DEFAULT if pretrained else None
+        backbone = efficientnet_b0(weights=weights)
+        in_features = int(backbone.classifier[1].in_features)
+        backbone.classifier = nn.Identity()
+        self.backbone = backbone
+        self.proj = nn.Linear(in_features, embed_dim) if in_features != embed_dim else nn.Identity()
+
+    def forward(self, frames: torch.Tensor) -> torch.Tensor:
+        feats = self.backbone(frames)
+        return self.proj(feats)
+
+
 class TemporalTransformer(nn.Module):
     def __init__(
         self,
@@ -155,6 +172,11 @@ class VideoStreamEncoder(nn.Module):
                 embed_dim=embed_dim,
                 pretrained=pretrained,
                 image_size=image_size,
+            )
+        elif backbone == "efficientnet_b0":
+            self.frame_encoder = EfficientNetB0FrameEncoder(
+                embed_dim=embed_dim,
+                pretrained=pretrained,
             )
         elif backbone == "patch_vit":
             self.frame_encoder = FrameViTEncoder(

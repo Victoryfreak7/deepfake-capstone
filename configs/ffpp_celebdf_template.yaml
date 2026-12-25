@@ -1,0 +1,82 @@
+# Template for FaceForensics++ (train/val/test official splits) -> Celeb-DF v2 zero-shot cross-dataset evaluation.
+# Populate paths below after obtaining official dataset access; do not commit raw videos or weights to Git.
+
+paths:
+  dfdc_root: null
+  dfdc_metadata: null
+  dfdc_identity_csv: null
+  ffpp_root: null # e.g., /path/to/FaceForensics++
+  ffpp_splits_dir: null # directory containing official train.json, val.json, test.json
+  celebdf_root: null # e.g., /path/to/Celeb-DF-v2
+  celebdf_test_list: null # e.g., /path/to/Celeb-DF-v2/List_of_testing_videos.txt
+  manifest_path: ml/data/manifest_ffpp_celebdf.csv
+  results_dir: ml/results_cross_dataset
+  checkpoints_dir: ml/results_cross_dataset/checkpoints
+
+splits:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+
+preprocessing:
+  num_frames: 16
+  clip_stride: 8
+  image_size: 224
+  face_margin: 0.15
+  min_face_size: 40
+  min_detected_frames: 1
+  face_detector: yunet
+  yunet_model_path: artifacts/models/face_detection_yunet_2023mar.onnx
+  face_score_threshold: 0.6
+  cache_dir: ml/data/clip_cache_yunet
+
+model:
+  mode: fused
+  # Options: patch_vit, vit_tiny_patch16_224, vit_small_patch16_224, vit_b_16, efficientnet_b0
+  appearance_backbone: efficientnet_b0
+  pretrained_appearance: true
+  embed_dim: 192
+  patch_size: 16
+  spatial_depth: 4
+  temporal_depth: 2
+  num_heads: 3
+  mlp_ratio: 4.0
+  dropout: 0.1
+  aux_loss_weight: 0.3
+  baseline_backbone: efficientnet_b0
+  baseline_pretrained: true
+
+training:
+  seed: 42
+  ablation_seeds: [42, 123, 999]
+  epochs: 20
+  batch_size: 8
+  gradient_accumulation_steps: 1
+  learning_rate: 0.0002
+  weight_decay: 0.0001
+  early_stopping_patience: 5
+  use_class_weights: true
+  balance_train_sampler: false
+  num_workers: 2
+  amp: true
+  mps_autocast_dtype: null
+  log_every_steps: 0
+  deterministic: false
+
+inference:
+  clip_aggregation: top_k_mean
+  top_k_fraction: 0.25
+  default_threshold: 0.5
+  uncertain_low: 0.35
+  uncertain_high: 0.65
+  onnx_parity_atol: 0.0001
+  onnx_opset: 17
+
+robustness:
+  crf_levels: [23, 32, 40]
+  heights: [720, 480, 240]
+  noise_sigma: 10.0
+  crop_fraction: 0.08
+  rotation_degrees: 5.0
+  frame_drop_rate: 0.25

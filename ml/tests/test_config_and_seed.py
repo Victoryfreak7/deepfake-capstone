@@ -33,6 +33,11 @@ def test_train_config_low_ram_validation() -> None:
         TrainConfig(log_every_steps=-1)
     with pytest.raises(ValueError, match="mps_autocast_dtype"):
         TrainConfig(mps_autocast_dtype="int8")
+    assert PreprocessingConfig(face_detector="yunet", face_score_threshold=0.7).face_detector == "yunet"
+    with pytest.raises(ValueError, match="face_detector"):
+        PreprocessingConfig(face_detector="invalid")
+    with pytest.raises(ValueError, match="face_score_threshold"):
+        PreprocessingConfig(face_score_threshold=0.0)
 
 
 def test_seed_reproducibility() -> None:

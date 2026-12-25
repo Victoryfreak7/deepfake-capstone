@@ -51,6 +51,7 @@ def configure_local_dev_env(host: str, port: int) -> tuple[Path, bool]:
     elif default_trained.exists():
         onnx_path = default_trained
         os.environ["ONNX_MODEL_PATH"] = str(onnx_path)
+        os.environ.setdefault("MODEL_VERSION", "vtt-v1-dfdc-fp32")
     else:
         onnx_path = local_dir / "dummy_vtt_detector.onnx"
         if not onnx_path.exists():
@@ -108,6 +109,7 @@ def main() -> None:
     print(f"  Database    : {settings.database_url}")
     print(f"  Storage dir : {settings.local_storage_dir}")
     print(f"  ONNX model  : {model_label}")
+    print(f"  Model ver.  : {settings.model_version}")
     print("  Worker      : in-process BackgroundTasks (when Redis/RQ is idle)")
     print("  Frontend    : cd frontend && npm run dev")
     print("============================================================")

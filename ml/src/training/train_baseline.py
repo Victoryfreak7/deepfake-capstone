@@ -111,6 +111,10 @@ def run_baseline_training(
         balance_train_sampler=cfg.training.balance_train_sampler,
         seed=used_seed,
         cache_dir=cfg.preprocessing.cache_dir,
+        face_detector=cfg.preprocessing.face_detector,
+        min_face_size=cfg.preprocessing.min_face_size,
+        yunet_model_path=cfg.preprocessing.yunet_model_path,
+        face_score_threshold=cfg.preprocessing.face_score_threshold,
     )
 
     device = _resolve_device()

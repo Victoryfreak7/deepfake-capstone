@@ -39,6 +39,10 @@ class DeepfakeClipDataset(Dataset):
         seed: int = 42,
         drop_no_face_Fallback_zeros: bool = True,
         cache_dir: Optional[str | Path] = None,
+        face_detector: str = "haar",
+        min_face_size: int = 40,
+        yunet_model_path: Optional[str | Path] = None,
+        face_score_threshold: float = 0.6,
     ) -> None:
         self.rows = list(rows)
         self.num_frames = num_frames
@@ -48,7 +52,14 @@ class DeepfakeClipDataset(Dataset):
         self.train_mode = train_mode
         self.augmentor = ClipAugmentor()
         self.seed = seed
-        self.detector = build_face_detector("haar")
+        self.face_detector = face_detector
+        self.face_score_threshold = face_score_threshold
+        self.detector = build_face_detector(
+            face_detector,
+            min_face_size=min_face_size,
+            yunet_model_path=yunet_model_path,
+            score_threshold=face_score_threshold,
+        )
         self.drop_no_face_fallback_zeros = drop_no_face_Fallback_zeros
         self.cache_dir: Optional[Path] = Path(cache_dir) if cache_dir is not None else None
         if self.cache_dir is not None:
@@ -56,6 +67,8 @@ class DeepfakeClipDataset(Dataset):
 
     def _cache_key(self, row: ManifestRow) -> str:
         raw = f"{row.video_path}|{self.num_frames}|{self.image_size}|{self.face_margin}|{self.min_detected_frames}"
+        if self.face_detector != "haar":
+            raw += f"|{self.face_detector}|{self.face_score_threshold:.3f}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def _cache_path(self, row: ManifestRow) -> Optional[Path]:
@@ -199,6 +212,10 @@ def build_dataloaders(
     balance_train_sampler: bool = False,
     seed: int = 42,
     cache_dir: Optional[str | Path] = None,
+    face_detector: str = "haar",
+    min_face_size: int = 40,
+    yunet_model_path: Optional[str | Path] = None,
+    face_score_threshold: float = 0.6,
 ) -> Tuple[DataLoader, DataLoader, DataLoader]:
     """
     Create train/val/test DataLoaders.
@@ -213,6 +230,10 @@ def build_dataloaders(
         train_mode=True,
         seed=seed,
         cache_dir=cache_dir,
+        face_detector=face_detector,
+        min_face_size=min_face_size,
+        yunet_model_path=yunet_model_path,
+        face_score_threshold=face_score_threshold,
     )
     val_ds = DeepfakeClipDataset(
         val_rows,
@@ -223,6 +244,10 @@ def build_dataloaders(
         train_mode=False,
         seed=seed,
         cache_dir=cache_dir,
+        face_detector=face_detector,
+        min_face_size=min_face_size,
+        yunet_model_path=yunet_model_path,
+        face_score_threshold=face_score_threshold,
     )
     test_ds = DeepfakeClipDataset(
         test_rows,
@@ -233,6 +258,10 @@ def build_dataloaders(
         train_mode=False,
         seed=seed,
         cache_dir=cache_dir,
+        face_detector=face_detector,
+        min_face_size=min_face_size,
+        yunet_model_path=yunet_model_path,
+        face_score_threshold=face_score_threshold,
     )
 
     if cache_dir is not None:

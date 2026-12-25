@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from ml.src.data.face_detection import FaceBox, HaarFaceDetector, build_face_detector
+from ml.src.data.face_detection import FaceBox, FaceDetector, build_face_detector
 from ml.src.data.residual_motion import compute_residual_motion
 
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -129,7 +129,7 @@ def _stabilize_clip_boxes(boxes: List[Optional[FaceBox]]) -> Optional[FaceBox]:
 
 def extract_synchronized_clip_from_frames(
     raw_frames: Sequence[np.ndarray],
-    detector: HaarFaceDetector,
+    detector: FaceDetector,
     image_size: int = 224,
     face_margin: float = 0.15,
     min_detected_frames: int = 1,
@@ -181,11 +181,18 @@ def extract_synchronized_clip(
     image_size: int = 224,
     face_margin: float = 0.15,
     min_detected_frames: int = 1,
-    detector: Optional[HaarFaceDetector] = None,
+    detector: Optional[FaceDetector] = None,
     detector_name: str = "haar",
     min_face_size: int = 40,
+    yunet_model_path: Optional[str | Path] = None,
+    score_threshold: float = 0.6,
 ) -> ClipExtractionResult:
-    det = detector or build_face_detector(detector_name, min_face_size=min_face_size)
+    det = detector or build_face_detector(
+        detector_name,
+        min_face_size=min_face_size,
+        yunet_model_path=yunet_model_path,
+        score_threshold=score_threshold,
+    )
     total_frames, fps, duration_sec = read_video_metadata(video_path)
     if total_frames > 0:
         indices = np.linspace(0, max(total_frames - 1, 0), num_frames, dtype=int).tolist()
@@ -211,7 +218,7 @@ def extract_overlapping_clips(
     image_size: int = 224,
     face_margin: float = 0.15,
     min_detected_frames: int = 1,
-    detector: Optional[HaarFaceDetector] = None,
+    detector: Optional[FaceDetector] = None,
     max_clips: int = 32,
 ) -> List[ClipExtractionResult]:
     """

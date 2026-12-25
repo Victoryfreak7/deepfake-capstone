@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import onnxruntime as ort
 
-from ml.src.data.face_detection import HaarFaceDetector, build_face_detector
+from ml.src.data.face_detection import FaceDetector, build_face_detector
 from ml.src.data.preprocessing import apply_imagenet_norm, extract_overlapping_clips
 
 
@@ -114,7 +114,10 @@ class ONNXDeepfakeEngine:
         top_k_fraction: float = 0.25,
         uncertain_low: float = 0.35,
         uncertain_high: float = 0.65,
-        detector: Optional[HaarFaceDetector] = None,
+        detector: Optional[FaceDetector] = None,
+        face_detector: str = "haar",
+        yunet_model_path: Optional[str | Path] = None,
+        face_score_threshold: float = 0.6,
     ) -> None:
         self.onnx_path = Path(onnx_path)
         if not self.onnx_path.exists():
@@ -140,7 +143,12 @@ class ONNXDeepfakeEngine:
         self.top_k_fraction = top_k_fraction
         self.uncertain_low = uncertain_low
         self.uncertain_high = uncertain_high
-        self.detector = detector or build_face_detector("haar")
+        self.detector = detector or build_face_detector(
+            face_detector,
+            min_face_size=40,
+            yunet_model_path=yunet_model_path,
+            score_threshold=face_score_threshold,
+        )
 
     def score_tensors(self, appearance_nchw: np.ndarray, residual_nchw: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         outputs = self.session.run(

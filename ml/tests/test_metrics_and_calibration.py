@@ -81,10 +81,44 @@ def test_temperature_scaling_and_plots(tmp_path: Path) -> None:
 
     payload, fitted_t = run_calibration_from_report(run_json, results_dir=tmp_path / "results")
     assert abs(fitted_t - t) < 1e-5
+    assert payload["threshold_unscaled"] == 0.5
+    assert "test_metrics_before_scaling" in payload
+    assert "threshold" in payload
     assert Path(payload["plots"]["reliability_diagram"]).exists()
     assert Path(payload["plots"]["roc_curve"]).exists()
     assert Path(payload["plots"]["confusion_matrix"]).exists()
     assert (tmp_path / "results" / "calibration.json").exists()
+
+
+def test_calibration_reselects_threshold_on_scaled_val_logits(tmp_path: Path) -> None:
+    # Unscaled threshold 0.11 collapses to all-fake after high-temperature scaling;
+    # re-selection on scaled val logits must raise the threshold above 0.11.
+    val_logits = np.array([-5.0, -4.5, -4.0, -3.5, 4.5, 5.0, 5.5, 6.0])
+    val_labels = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+    # Force an extreme overconfident mismatch so fitted T > 1
+    noisy_val_logits = np.array([-10.0, -9.0, -8.0, 2.0, -1.0, 9.0, 10.0, 11.0])
+    run_json = tmp_path / "run_scaled_thr.json"
+    run_json.write_text(
+        json.dumps(
+            {
+                "threshold": 0.11,
+                "validation_outputs": {
+                    "logits": noisy_val_logits.tolist(),
+                    "labels": val_labels.tolist(),
+                },
+                "test_outputs": {
+                    "logits": val_logits.tolist(),
+                    "labels": val_labels.tolist(),
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload, fitted_t = run_calibration_from_report(run_json, results_dir=tmp_path / "results_thr")
+    assert fitted_t > 1.0
+    assert payload["threshold_unscaled"] == 0.11
+    assert payload["threshold"] > 0.25
+    assert payload["test_metrics_after_scaling"]["specificity"] > 0.0
 
 
 @pytest.mark.parametrize("mode", ["fused", "appearance_only", "motion_only"])

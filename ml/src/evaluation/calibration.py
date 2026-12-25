@@ -15,12 +15,13 @@ from scipy.optimize import minimize
 from sklearn.metrics import roc_curve
 
 from ml.src.config import AppMLConfig, ModelConfig, load_config
-from ml.src.data.face_detection import HaarFaceDetector, build_face_detector
+from ml.src.data.face_detection import FaceDetector, build_face_detector
 from ml.src.data.preprocessing import apply_imagenet_norm, extract_synchronized_clip
 from ml.src.evaluation.metrics import (
     compute_classification_metrics,
     compute_ece,
     logits_to_probs,
+    select_optimal_threshold,
     summarize_reliability_bins,
 )
 from ml.src.models.vtt_detector import DualStreamVTT
@@ -225,10 +226,14 @@ def save_saliency_examples(
     image_size: int = 224,
     face_margin: float = 0.15,
     min_detected_frames: int = 1,
-    detector: Optional[HaarFaceDetector] = None,
+    detector: Optional[FaceDetector] = None,
     max_correct: int = 3,
     max_wrong: int = 3,
     device: Optional[torch.device] = None,
+    face_detector: str = "haar",
+    min_face_size: int = 40,
+    yunet_model_path: Optional[str | Path] = None,
+    face_score_threshold: float = 0.6,
 ) -> Dict[str, object]:
     """
     Generate gradient-based spatial saliency heatmaps for up to `max_correct` correct
@@ -241,7 +246,12 @@ def save_saliency_examples(
     if len(video_paths) == 0:
         return {"correct": [], "wrong": [], "grid_path": None, "examples": []}
 
-    det = detector or build_face_detector("haar")
+    det = detector or build_face_detector(
+        face_detector,
+        min_face_size=min_face_size,
+        yunet_model_path=yunet_model_path,
+        score_threshold=face_score_threshold,
+    )
     if device is None:
         first_param = next(model.parameters(), None)
         model_device = first_param.device if first_param is not None else torch.device("cpu")
@@ -375,15 +385,23 @@ def run_calibration_from_report(
     val_labels = np.array(val_out.get("labels", []), dtype=np.int32)
     test_logits = np.array(test_out.get("logits", []), dtype=np.float64)
     test_labels = np.array(test_out.get("labels", []), dtype=np.int32)
-    threshold = float(data.get("threshold", 0.5))
+    unscaled_threshold = float(data.get("threshold", 0.5))
 
     temperature = fit_temperature_scaling(val_logits, val_labels)
+    val_probs_scaled = logits_to_probs(val_logits / temperature)
+    scaled_threshold = (
+        select_optimal_threshold(val_labels, val_probs_scaled, criterion="f1")
+        if val_logits.size > 0 and val_labels.size > 0
+        else unscaled_threshold
+    )
+
     probs_before = logits_to_probs(test_logits)
     probs_after = logits_to_probs(test_logits / temperature)
 
     ece_before = compute_ece(test_labels, probs_before)
     ece_after = compute_ece(test_labels, probs_after)
-    metrics_after = compute_classification_metrics(test_labels, probs_after, threshold=threshold)
+    metrics_before = compute_classification_metrics(test_labels, probs_before, threshold=unscaled_threshold)
+    metrics_after = compute_classification_metrics(test_labels, probs_after, threshold=scaled_threshold)
 
     results_dir.mkdir(parents=True, exist_ok=True)
     rel_plot = results_dir / "reliability_diagram.png"
@@ -415,12 +433,16 @@ def run_calibration_from_report(
                 labels=test_labels.tolist(),
                 probs=probs_after.tolist(),
                 out_dir=results_dir / "saliency",
-                threshold=threshold,
+                threshold=scaled_threshold,
                 num_frames=num_frames,
                 image_size=image_size,
                 face_margin=cfg.preprocessing.face_margin,
                 min_detected_frames=cfg.preprocessing.min_detected_frames,
                 device=device,
+                face_detector=cfg.preprocessing.face_detector,
+                min_face_size=cfg.preprocessing.min_face_size,
+                yunet_model_path=cfg.preprocessing.yunet_model_path,
+                face_score_threshold=cfg.preprocessing.face_score_threshold,
             )
             if saliency_report.get("grid_path"):
                 plots["saliency_examples"] = saliency_report["grid_path"]
@@ -431,7 +453,9 @@ def run_calibration_from_report(
         "temperature": round(temperature, 6),
         "test_ece_before": round(ece_before, 6),
         "test_ece_after": round(ece_after, 6),
-        "threshold": threshold,
+        "threshold_unscaled": unscaled_threshold,
+        "threshold": scaled_threshold,
+        "test_metrics_before_scaling": metrics_before.to_dict(),
         "test_metrics_after_scaling": metrics_after.to_dict(),
         "plots": plots,
     }

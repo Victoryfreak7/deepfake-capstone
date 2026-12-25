@@ -38,7 +38,15 @@ class PreprocessingConfig:
     min_face_size: int = 40
     min_detected_frames: int = 1
     face_detector: str = "haar"
+    yunet_model_path: Optional[str] = None
+    face_score_threshold: float = 0.6
     cache_dir: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.face_detector not in {"haar", "yunet"}:
+            raise ValueError(f"Unsupported face_detector '{self.face_detector}'. Supported: ['haar', 'yunet'].")
+        if not (0.0 < self.face_score_threshold <= 1.0):
+            raise ValueError("face_score_threshold must be in (0.0, 1.0].")
 
 
 @dataclass

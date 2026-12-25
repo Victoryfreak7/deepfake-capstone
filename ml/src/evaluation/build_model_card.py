@@ -90,11 +90,20 @@ def generate_model_card(results_dir: Path, output_path: Path) -> str:
 
     lines.extend(["", "## 7. Calibration (`ml/results/calibration.json`)"])
     if calibration:
+        thr_before = calibration.get("threshold_unscaled", calibration.get("threshold"))
+        thr_after = calibration.get("threshold")
         lines.append(
             f"- **Temperature (`val`-fit):** `{calibration['temperature']}` | "
+            f"**Threshold (unscaled → scaled, `val`-fit):** `{thr_before}` → `{thr_after}` | "
             f"**Test ECE Before:** `{calibration['test_ece_before']}` | "
             f"**Test ECE After:** `{calibration['test_ece_after']}`"
         )
+        ma = calibration.get("test_metrics_after_scaling")
+        if isinstance(ma, dict) and "accuracy" in ma:
+            lines.append(
+                f"- **Post-scaling Test Metrics:** Acc={ma['accuracy']:.4f}, F1={ma['f1']:.4f}, "
+                f"Recall={ma['recall']:.4f}, Specificity={ma['specificity']:.4f}, CM=`{ma['confusion_matrix']}`"
+            )
     else:
         lines.append("- **Status:** Pending calibration run (`ml/results/calibration.json` not yet generated).")
 
