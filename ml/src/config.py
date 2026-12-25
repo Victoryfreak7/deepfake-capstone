@@ -41,6 +41,7 @@ class PreprocessingConfig:
     yunet_model_path: Optional[str] = None
     face_score_threshold: float = 0.6
     cache_dir: Optional[str] = None
+    strong_webcam_aug: bool = False
 
     def __post_init__(self) -> None:
         if self.face_detector not in {"haar", "yunet"}:
@@ -87,6 +88,7 @@ class TrainConfig:
     amp: bool = True
     mps_autocast_dtype: Optional[str] = None
     log_every_steps: int = 0
+    label_smoothing: float = 0.0
     deterministic: bool = False
 
     def __post_init__(self) -> None:
@@ -94,6 +96,8 @@ class TrainConfig:
             raise ValueError("gradient_accumulation_steps must be >= 1.")
         if self.log_every_steps < 0:
             raise ValueError("log_every_steps must be >= 0.")
+        if not (0.0 <= self.label_smoothing < 0.5):
+            raise ValueError("label_smoothing must be in [0.0, 0.5).")
         valid_mps_dtypes = {None, "bfloat16", "float16"}
         if self.mps_autocast_dtype not in valid_mps_dtypes:
             raise ValueError(

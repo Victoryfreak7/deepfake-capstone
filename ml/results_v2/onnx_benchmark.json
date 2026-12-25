@@ -1,0 +1,57 @@
+{
+  "model": "efficientnet_b0_frame_avg",
+  "backbone": "efficientnet_b0",
+  "seed": 42,
+  "checkpoint_path": "ml/results_v2/checkpoints/baseline_efficientnet_b0.pt",
+  "onnx_path": "artifacts/baseline_yunet.onnx",
+  "fp32_size_mb": 15.2935,
+  "parity_max_abs_diff": 6.759166717529297e-05,
+  "prob_parity_max_abs_diff": 7.748603820800781e-07,
+  "logit_parity_max_abs_diff": 6.759166717529297e-05,
+  "parity_atol": 0.0001,
+  "parity_passed": true,
+  "int8_path": "artifacts/baseline_yunet.int8.onnx",
+  "int8_size_mb": 4.1908,
+  "hardware": "Darwin arm64 (arm)",
+  "fp32_benchmark": {
+    "hardware": "Darwin arm64 (arm)",
+    "peak_rss_mb": 3538.53,
+    "profiles": {
+      "5s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 2,
+        "p50_ms": 580.79,
+        "p95_ms": 827.03,
+        "mean_ms": 653.17
+      },
+      "15s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 4,
+        "p50_ms": 1152.35,
+        "p95_ms": 1204.47,
+        "mean_ms": 1160.8
+      }
+    }
+  },
+  "int8_benchmark": {
+    "hardware": "Darwin arm64 (arm)",
+    "peak_rss_mb": 3538.53,
+    "profiles": {
+      "5s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 2,
+        "p50_ms": 1075.06,
+        "p95_ms": 1088.08,
+        "mean_ms": 1076.85
+      },
+      "15s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 4,
+        "p50_ms": 2142.86,
+        "p95_ms": 2516.38,
+        "mean_ms": 2199.67
+      }
+    }
+  },
+  "auc_comparison": null
+}

@@ -1,4 +1,5 @@
 import type {
+  BenchmarksResponse,
   CreateJobResponse,
   ExplanationOutput,
   JobRecord,
@@ -130,6 +131,10 @@ export async function loginUser(email: string, password: string): Promise<{ acce
 
 export async function fetchCurrentUser(signal?: AbortSignal): Promise<UserInfo> {
   return apiRequest<UserInfo>("/v1/auth/me", { signal });
+}
+
+export async function fetchBenchmarks(signal?: AbortSignal): Promise<BenchmarksResponse> {
+  return apiRequest<BenchmarksResponse>("/v1/benchmarks", { signal });
 }
 
 export async function createJob(

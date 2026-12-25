@@ -164,12 +164,14 @@ def run_vtt_training(
         min_face_size=cfg.preprocessing.min_face_size,
         yunet_model_path=cfg.preprocessing.yunet_model_path,
         face_score_threshold=cfg.preprocessing.face_score_threshold,
+        strong_webcam_aug=cfg.preprocessing.strong_webcam_aug,
     )
 
     device = _resolve_device()
     use_cuda_amp, ac_dev, ac_dtype, ac_enabled = _resolve_amp(cfg, device)
     accum_steps = max(1, int(cfg.training.gradient_accumulation_steps))
     log_every = int(cfg.training.log_every_steps)
+    label_smoothing = float(cfg.training.label_smoothing)
     amp_label = f"{ac_dev}:{cfg.training.mps_autocast_dtype}" if (ac_enabled and ac_dev == "mps") else str(use_cuda_amp)
     print(
         f"[vtt:{model_cfg.mode}][seed={used_seed}] Training on device={device} (amp={amp_label}, "
@@ -218,9 +220,10 @@ def run_vtt_training(
 
             with torch.amp.autocast(ac_dev, dtype=ac_dtype, enabled=ac_enabled):
                 logits, app_logits, mot_logits, _weights = model(app_v, res_v)
-                loss = criterion(logits, y_v)
+                y_target = y_v * (1.0 - label_smoothing) + 0.5 * label_smoothing if label_smoothing > 0.0 else y_v
+                loss = criterion(logits, y_target)
                 if model_cfg.mode == "fused" and model_cfg.aux_loss_weight > 0:
-                    aux_loss = criterion(app_logits, y_v) + criterion(mot_logits, y_v)
+                    aux_loss = criterion(app_logits, y_target) + criterion(mot_logits, y_target)
                     loss = loss + model_cfg.aux_loss_weight * aux_loss
             scaler.scale(loss / accum_steps).backward()
             running_loss_t = running_loss_t + loss.detach().float() * y_v.size(0)
@@ -334,6 +337,7 @@ def run_vtt_training(
         "amp": ac_enabled,
         "batch_size": cfg.training.batch_size,
         "gradient_accumulation_steps": accum_steps,
+        "label_smoothing": label_smoothing,
         "threshold_selected_on": "validation",
         "threshold": threshold,
         "val_metrics": val_eval.to_dict(),

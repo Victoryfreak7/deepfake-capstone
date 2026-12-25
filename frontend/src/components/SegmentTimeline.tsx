@@ -29,27 +29,27 @@ function getRiskMeta(score: number): RiskMeta {
   if (score >= 0.65) {
     return {
       label: "Elevated risk",
-      barClass: "border-rose-400/70 bg-rose-500/75 hover:bg-rose-400/90",
+      barClass: "border-rose-400/45 bg-rose-400/60 hover:bg-rose-400/80",
       activeBarClass:
-        "border-white bg-rose-400 ring-2 ring-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.65)]",
-      pillClass: "border border-rose-400/30 bg-rose-500/20 text-rose-200",
+        "border-zinc-100 bg-rose-400 ring-2 ring-[#b8a9f5] shadow-[0_0_10px_rgba(184,169,245,0.45)]",
+      pillClass: "border border-rose-400/25 bg-rose-400/12 text-rose-200",
     };
   }
   if (score >= 0.35) {
     return {
-      label: "Borderline risk",
-      barClass: "border-amber-400/70 bg-amber-500/75 hover:bg-amber-400/90",
+      label: "Uncertain band",
+      barClass: "border-amber-400/45 bg-amber-400/60 hover:bg-amber-400/80",
       activeBarClass:
-        "border-white bg-amber-400 ring-2 ring-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.65)]",
-      pillClass: "border border-amber-400/30 bg-amber-500/20 text-amber-200",
+        "border-zinc-100 bg-amber-400 ring-2 ring-[#b8a9f5] shadow-[0_0_10px_rgba(184,169,245,0.45)]",
+      pillClass: "border border-amber-400/25 bg-amber-400/12 text-amber-200",
     };
   }
   return {
     label: "Low risk",
-    barClass: "border-emerald-400/60 bg-emerald-500/70 hover:bg-emerald-400/85",
+    barClass: "border-emerald-400/40 bg-emerald-400/55 hover:bg-emerald-400/75",
     activeBarClass:
-      "border-white bg-emerald-400 ring-2 ring-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.65)]",
-    pillClass: "border border-emerald-400/30 bg-emerald-500/20 text-emerald-200",
+      "border-zinc-100 bg-emerald-400 ring-2 ring-[#b8a9f5] shadow-[0_0_10px_rgba(184,169,245,0.45)]",
+    pillClass: "border border-emerald-400/25 bg-emerald-400/12 text-emerald-200",
   };
 }
 
@@ -160,58 +160,54 @@ export default function SegmentTimeline({
     }
   }
 
-  const laneRowHeightPx = 22;
+  const laneRowHeightPx = 20;
   const laneGapPx = 6;
   const trackHeightPx = laneCount * laneRowHeightPx + Math.max(0, laneCount - 1) * laneGapPx;
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#141416] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-medium text-slate-200">
-            Suspicious Segment Timeline
-          </h3>
-          <p className="text-xs text-slate-400">
+          <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
+            Segment Timeline
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-400">
             {canSeek
-              ? "Click a segment bar or card to seek playback. Overlapping face clips are staggered across lanes."
-              : "Timeline shows scored face-tracked clips; playback seeking is unavailable for this video."}
+              ? "Click a segment bar or card to seek playback. Overlapping clips stagger across lanes."
+              : "Scored face-tracked clips shown below; video stream is unavailable for seeking."}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums text-zinc-400">
           {hasVideoPosition && (
-            <span className="rounded-md border border-sky-400/40 bg-sky-500/10 px-2 py-0.5 font-mono text-sky-200">
-              Playhead {currentTime.toFixed(2)}s / {totalDuration.toFixed(2)}s
+            <span className="rounded-md border border-[#a78bfa]/30 bg-[#a78bfa]/12 px-2 py-0.5 text-[#c4b5fd]">
+              {currentTime.toFixed(2)}s / {totalDuration.toFixed(2)}s
             </span>
           )}
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-emerald-500/80" />
+            <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-emerald-400/70" />
             <span>&lt;35%</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-amber-500/85" />
+            <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-amber-400/75" />
             <span>35–65%</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-rose-500/85" />
+            <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-rose-400/75" />
             <span>&ge;65%</span>
           </span>
         </div>
       </div>
 
-      {/* Visual interactive horizontal risk timeline bar */}
+      {/* Interactive visual horizontal risk timeline bar */}
       <div
         role="group"
         aria-label="Interactive horizontal segment risk timeline"
-        className="overflow-x-hidden rounded-lg border border-slate-800 bg-slate-900/90 p-3"
+        className="overflow-x-hidden rounded-lg border border-white/[0.08] bg-[#18181b] p-3"
       >
-        <div
-          className="relative w-full select-none"
-          style={{ height: `${trackHeightPx}px` }}
-        >
-          {/* Subtle grid baseline */}
+        <div className="relative w-full select-none" style={{ height: `${trackHeightPx}px` }}>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded border border-slate-800/80 bg-slate-950/70"
+            className="pointer-events-none absolute inset-0 rounded border border-white/[0.06] bg-[#121214]"
           />
 
           {positioned.map(({ seg, orderIndex, lane, leftPct, widthPct }) => {
@@ -255,28 +251,28 @@ export default function SegmentTimeline({
             <div
               aria-hidden="true"
               style={{ left: `${playheadPct}%` }}
-              className="pointer-events-none absolute -top-1 -bottom-1 z-30 w-0.5 -translate-x-1/2 bg-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.9)]"
+              className="pointer-events-none absolute -top-1 -bottom-1 z-30 w-0.5 -translate-x-1/2 bg-[#b8a9f5] shadow-[0_0_8px_rgba(184,169,245,0.75)]"
             >
-              <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-sky-300" />
+              <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[#b8a9f5]" />
             </div>
           )}
         </div>
 
-        <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-slate-400">
+        <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500">
           <span>0.00s</span>
           <span>{(totalDuration / 2).toFixed(2)}s</span>
           <span>{totalDuration.toFixed(2)}s</span>
         </div>
 
-        <div className="mt-2 min-h-5 border-t border-slate-800/80 pt-2 text-xs text-slate-300">
+        <div className="mt-2 min-h-5 border-t border-white/[0.06] pt-2 text-xs text-zinc-300">
           {inspectedSegment ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-slate-200">
+              <span className="font-mono tabular-nums text-zinc-200">
                 {inspectedSegment.start_sec.toFixed(2)}s – {inspectedSegment.end_sec.toFixed(2)}s
               </span>
-              <span className="text-slate-300">
+              <span className="font-mono text-[11px] tabular-nums text-zinc-300">
                 Score{" "}
-                <strong className="font-mono text-white">
+                <strong className="text-zinc-100">
                   {formatScorePct(inspectedSegment.score)}
                 </strong>
                 {typeof inspectedSegment.appearance_score === "number" && (
@@ -288,7 +284,7 @@ export default function SegmentTimeline({
               </span>
             </div>
           ) : (
-            <span className="text-slate-400">
+            <span className="text-zinc-500">
               Hover or focus a timeline bar to inspect clip score breakdown, or use Left/Right arrows.
             </span>
           )}
@@ -310,30 +306,32 @@ export default function SegmentTimeline({
                 onClick={() => onSeek(seg)}
                 className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
                   active
-                    ? "border-sky-400 bg-sky-500/15 text-white ring-1 ring-sky-400/60"
-                    : "border-slate-800 bg-slate-950/80 text-slate-200 hover:border-sky-400/60 hover:bg-slate-900"
+                    ? "border-[#b8a9f5]/70 bg-[#a78bfa]/14 text-zinc-50"
+                    : "border-white/[0.08] bg-[#18181b] text-zinc-200 hover:border-white/[0.16] hover:bg-[#1e1e23]"
                 }`}
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-slate-100">
+                    <span className="font-mono tabular-nums text-zinc-100">
                       {seg.start_sec.toFixed(2)}s – {seg.end_sec.toFixed(2)}s
                     </span>
                     {active && (
-                      <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200">
+                      <span className="rounded border border-[#a78bfa]/35 bg-[#a78bfa]/18 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-[#d4cbff] uppercase">
                         Playing
                       </span>
                     )}
                   </div>
                   {(typeof seg.appearance_score === "number" ||
                     typeof seg.motion_score === "number") && (
-                    <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                    <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-zinc-400">
                       ViT {formatScorePct(seg.appearance_score)} · Motion{" "}
                       {formatScorePct(seg.motion_score)}
                     </p>
                   )}
                 </div>
-                <span className={`shrink-0 rounded px-2 py-0.5 font-mono font-semibold ${risk.pillClass}`}>
+                <span
+                  className={`shrink-0 rounded px-2 py-0.5 font-mono font-semibold tabular-nums ${risk.pillClass}`}
+                >
                   {formatScorePct(seg.score)}
                 </span>
               </button>

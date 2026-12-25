@@ -5,7 +5,9 @@ from typing import Optional
 
 import cv2
 import numpy as np
+import torch
 
+from ml.src.data.augmentations import ClipAugmentor
 from ml.src.data.dataset import DeepfakeClipDataset, build_dataloaders, prewarm_clip_cache
 from ml.src.data.face_detection import FaceBox, HaarFaceDetector
 from ml.src.data.make_splits import ManifestRow
@@ -268,6 +270,68 @@ def test_haar_detector_high_res_downscale_and_small_frame_unchanged() -> None:
     box_small = det.detect_largest_face(small)
     assert seen_calls[-1] == ((240, 320), (40, 40))
     assert box_small == FaceBox(x=10, y=20, w=50, h=50)
+
+
+def test_strong_webcam_aug_train_only_preserves_shape_dtype_and_val_test(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+
+    rng = np.random.default_rng(7)
+    base_frames = np.linspace(0.15, 0.85, 8 * 48 * 48 * 3, dtype=np.float32).reshape(8, 48, 48, 3)
+
+    aug_strong = ClipAugmentor(strong_webcam_aug=True)
+    out = aug_strong(base_frames, rng=rng)
+    assert out.shape == base_frames.shape
+    assert out.dtype == np.float32
+    assert float(out.min()) >= 0.0
+    assert float(out.max()) <= 1.0
+    assert not np.allclose(out, base_frames)
+
+    vp = tmp_path / "sample.mp4"
+    _write_blank_video(vp, num_frames=10)
+    rows = [ManifestRow(str(vp), "dfdc", 0, "w0", "train")]
+    val_rows = [ManifestRow(str(vp), "dfdc", 0, "w1", "val")]
+    test_rows = [ManifestRow(str(vp), "dfdc", 0, "w2", "test")]
+
+    def fake_extract(video_path, num_frames=8, image_size=48, **_kwargs):
+        res = np.zeros_like(base_frames)
+        return ClipExtractionResult(base_frames.copy(), res, True, num_frames, num_frames, 0.0, 0.8)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+
+    tr_loader, va_loader, te_loader = build_dataloaders(
+        train_rows=rows,
+        val_rows=val_rows,
+        test_rows=test_rows,
+        batch_size=1,
+        num_frames=8,
+        image_size=48,
+        num_workers=0,
+        strong_webcam_aug=True,
+    )
+    assert tr_loader.dataset.augmentor.strong_webcam_aug is True
+    assert va_loader.dataset.train_mode is False
+    assert va_loader.dataset.augmentor.strong_webcam_aug is False
+    assert te_loader.dataset.train_mode is False
+    assert te_loader.dataset.augmentor.strong_webcam_aug is False
+
+    # Confirm val/test tensors are untouched vs strong_webcam_aug=False
+    _, va_plain_loader, te_plain_loader = build_dataloaders(
+        train_rows=rows,
+        val_rows=val_rows,
+        test_rows=test_rows,
+        batch_size=1,
+        num_frames=8,
+        image_size=48,
+        num_workers=0,
+        strong_webcam_aug=False,
+    )
+    va_s = next(iter(va_loader))[0]
+    va_p = next(iter(va_plain_loader))[0]
+    te_s = next(iter(te_loader))[0]
+    te_p = next(iter(te_plain_loader))[0]
+    assert torch.allclose(va_s, va_p)
+    assert torch.allclose(te_s, te_p)
 
 
 def test_yunet_detector_validation_and_blank_frame(tmp_path: Path) -> None:

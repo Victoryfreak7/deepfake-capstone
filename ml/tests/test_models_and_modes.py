@@ -363,6 +363,66 @@ def test_vtt_differential_optimizer_lr_and_grad_clipping(tmp_path: Path, monkeyp
     assert clip_norms == [1.0]
 
 
+def test_label_smoothing_and_baseline_onnx_export(tmp_path: Path, monkeypatch) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+    from scripts.export_baseline_onnx import export_baseline_to_onnx
+
+    rows: List[ManifestRow] = []
+    for split, start_idx in [("train", 0), ("val", 2), ("test", 4)]:
+        for offset in range(2):
+            idx = start_idx + offset
+            vp = tmp_path / f"ls_{idx}.mp4"
+            _write_synthetic_face_video(vp, is_fake=bool(offset % 2), num_frames=4)
+            rows.append(ManifestRow(str(vp), "dfdc", offset % 2, f"ls_src_{idx}", split))
+
+    def fake_extract(video_path, num_frames=4, image_size=64, **_kwargs):
+        base = np.full((num_frames, image_size, image_size, 3), 0.35, dtype=np.float32)
+        return ClipExtractionResult(base, np.zeros_like(base), True, num_frames, num_frames, 0.0, 0.4)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+
+    cfg_ls = AppMLConfig(
+        preprocessing=PreprocessingConfig(num_frames=4, image_size=64),
+        model=ModelConfig(
+            mode="fused",
+            appearance_backbone="patch_vit",
+            pretrained_appearance=False,
+            embed_dim=32,
+            patch_size=16,
+            spatial_depth=1,
+            temporal_depth=1,
+            num_heads=2,
+            baseline_pretrained=False,
+        ),
+        training=TrainConfig(epochs=1, batch_size=2, num_workers=0, label_smoothing=0.05),
+    )
+
+    base_res = run_baseline_training(
+        cfg_ls,
+        rows=rows,
+        output_json=tmp_path / "base_ls.json",
+        checkpoint_path=tmp_path / "base_ls.pt",
+        seed=42,
+    )
+    vtt_res = run_vtt_training(
+        cfg_ls,
+        rows=rows,
+        output_json=tmp_path / "vtt_ls.json",
+        checkpoint_path=tmp_path / "vtt_ls.pt",
+        mode="fused",
+        seed=42,
+    )
+    assert base_res["label_smoothing"] == 0.05
+    assert vtt_res["label_smoothing"] == 0.05
+
+    model = FrameEfficientNetBaseline(pretrained=False)
+    onnx_out = tmp_path / "baseline_test.onnx"
+    info = export_baseline_to_onnx(model, onnx_out, num_frames=4, image_size=64, opset=17, atol=1e-4)
+    assert info["parity_passed"] is True
+    assert onnx_out.exists()
+
+
 def test_gradient_accumulation_and_mps_amp_helpers(tmp_path: Path, monkeypatch, capsys) -> None:
     from ml.src.data import dataset as ds_mod
     from ml.src.data.preprocessing import ClipExtractionResult

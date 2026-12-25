@@ -87,3 +87,60 @@ def test_model_card_reads_only_saved_json(tmp_path: Path) -> None:
     assert "0.8100" in content
     assert "Pending 3-seed GPU ablation run" in content
     assert "Uses This Model Must NOT Be Trusted For" in content
+
+
+def test_model_card_v2_yunet_and_ood_section(tmp_path: Path) -> None:
+    res_v1 = tmp_path / "results"
+    res_v2 = tmp_path / "results_v2"
+    res_v1.mkdir()
+    res_v2.mkdir()
+
+    (res_v2 / "baseline.json").write_text(
+        json.dumps(
+            {
+                "threshold": 0.21,
+                "val_metrics": {"roc_auc": 0.9333},
+                "test_metrics": {
+                    "accuracy": 0.9167,
+                    "roc_auc": 0.9556,
+                    "precision": 0.9,
+                    "recall": 1.0,
+                    "specificity": 0.6667,
+                    "f1": 0.9474,
+                    "ece": 0.0866,
+                },
+                "val_no_face_count": 0,
+                "test_no_face_count": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (res_v2 / "onnx_benchmark.json").write_text(
+        json.dumps(
+            {
+                "hardware": "Darwin arm64 (arm)",
+                "fp32_size_mb": 15.2935,
+                "int8_size_mb": 4.1908,
+                "parity_max_abs_diff": 4.136e-5,
+                "fp32_benchmark": {
+                    "profiles": {
+                        "5s_clip_batch": {"batch_clips": 2, "p50_ms": 110.0, "p95_ms": 120.0},
+                    }
+                },
+                "int8_benchmark": {
+                    "profiles": {
+                        "5s_clip_batch": {"batch_clips": 2, "p50_ms": 95.0, "p95_ms": 105.0},
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out_md = tmp_path / "MODEL_CARD.md"
+    content = generate_model_card(res_v1, out_md, results_v2_dir=res_v2)
+    assert "v2 YuNet Benchmark" in content
+    assert "0.9556" in content
+    assert "15.2935" in content
+    assert "0.4665" in content
+    assert "48 real training videos" in content

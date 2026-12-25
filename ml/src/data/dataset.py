@@ -43,6 +43,7 @@ class DeepfakeClipDataset(Dataset):
         min_face_size: int = 40,
         yunet_model_path: Optional[str | Path] = None,
         face_score_threshold: float = 0.6,
+        strong_webcam_aug: bool = False,
     ) -> None:
         self.rows = list(rows)
         self.num_frames = num_frames
@@ -50,7 +51,8 @@ class DeepfakeClipDataset(Dataset):
         self.face_margin = face_margin
         self.min_detected_frames = min_detected_frames
         self.train_mode = train_mode
-        self.augmentor = ClipAugmentor()
+        self.strong_webcam_aug = bool(strong_webcam_aug and train_mode)
+        self.augmentor = ClipAugmentor(strong_webcam_aug=self.strong_webcam_aug)
         self.seed = seed
         self.face_detector = face_detector
         self.face_score_threshold = face_score_threshold
@@ -216,6 +218,7 @@ def build_dataloaders(
     min_face_size: int = 40,
     yunet_model_path: Optional[str | Path] = None,
     face_score_threshold: float = 0.6,
+    strong_webcam_aug: bool = False,
 ) -> Tuple[DataLoader, DataLoader, DataLoader]:
     """
     Create train/val/test DataLoaders.
@@ -234,6 +237,7 @@ def build_dataloaders(
         min_face_size=min_face_size,
         yunet_model_path=yunet_model_path,
         face_score_threshold=face_score_threshold,
+        strong_webcam_aug=strong_webcam_aug,
     )
     val_ds = DeepfakeClipDataset(
         val_rows,

@@ -2,6 +2,22 @@
 
 :root {
   color-scheme: dark;
+  --vs-bg: #141416;
+  --vs-surface: #18181b;
+  --vs-surface-elevated: #1d1d21;
+  --vs-border: rgba(255, 255, 255, 0.08);
+  --vs-accent: #b8a9f5;
+  --vs-accent-strong: #a78bfa;
+}
+
+.font-display {
+  font-family:
+    "Iowan Old Style", "Instrument Serif", "Newsreader", Georgia, "Times New Roman", serif;
+  letter-spacing: -0.015em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -17,12 +33,12 @@
 }
 
 :where(a:any-link, button, input, select, textarea, [tabindex], summary, video):focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #b8a9f5;
   outline-offset: 2px;
 }
 
 input:user-invalid {
-  border-color: #fb7185;
+  border-color: rgba(251, 113, 133, 0.65);
 }
 
 progress.upload-progress {
@@ -30,9 +46,9 @@ progress.upload-progress {
   border: 0 solid;
   overflow: clip;
   border-radius: 9999px;
-  height: 0.65rem;
+  height: 0.5rem;
   width: 100%;
-  background-color: #1e293b;
+  background-color: #27272a;
 }
 
 progress.upload-progress::-webkit-progress-bar {
@@ -40,13 +56,13 @@ progress.upload-progress::-webkit-progress-bar {
 }
 
 progress.upload-progress::-webkit-progress-value {
-  background: #38bdf8;
+  background: #b8a9f5;
   border-radius: 9999px;
   transition: inline-size 0.2s ease;
 }
 
 progress.upload-progress::-moz-progress-bar {
-  background: #38bdf8;
+  background: #b8a9f5;
   border-radius: 9999px;
   transition: inline-size 0.2s ease;
 }

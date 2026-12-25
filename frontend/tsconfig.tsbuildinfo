@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/segmenttimeline.tsx"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/aboutlimitsview.tsx","./src/components/benchmarksview.tsx","./src/components/segmenttimeline.tsx"],"version":"5.9.3"}
