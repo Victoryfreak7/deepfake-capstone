@@ -12,6 +12,7 @@ permissions:
 jobs:
   python-checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
@@ -54,7 +55,7 @@ jobs:
           pip install -r ml/requirements.txt -r backend/requirements.txt
 
       - name: Run Ruff lint
-        run: ruff check ml/src ml/tests backend scripts/dev_server.py
+        run: ruff check ml/src ml/tests backend scripts/dev_server.py scripts/export_baseline_onnx.py
 
       - name: Verify backend import isolation (without ML training packages)
         run: >-
@@ -71,7 +72,7 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg2://deepfake:ci_password@localhost:5432/deepfake_test
           REDIS_URL: redis://localhost:6379/0
-        run: pytest -q
+        run: pytest -v -o faulthandler_timeout=60
 
   frontend-checks:
     runs-on: ubuntu-latest
@@ -113,6 +114,7 @@ jobs:
           context: .
           file: backend/Dockerfile
           push: false
+          load: true
           tags: deepfake-api:ci
 
       - name: Build Worker image
@@ -121,6 +123,7 @@ jobs:
           context: .
           file: backend/Dockerfile.worker
           push: false
+          load: true
           tags: deepfake-worker:ci
 
       - name: Build Frontend image
