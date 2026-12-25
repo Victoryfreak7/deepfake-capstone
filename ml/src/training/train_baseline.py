@@ -30,11 +30,35 @@ def _cuda_amp_enabled(cfg: AppMLConfig, device: torch.device) -> bool:
     return bool(cfg.training.amp and device.type == "cuda")
 
 
+def _resolve_amp(cfg: AppMLConfig, device: torch.device) -> Tuple[bool, str, torch.dtype, bool]:
+    """Return (use_cuda_scaler, autocast_device_type, autocast_dtype, autocast_enabled)."""
+    if _cuda_amp_enabled(cfg, device):
+        return True, "cuda", torch.float16, True
+    if cfg.training.amp and device.type == "mps" and cfg.training.mps_autocast_dtype:
+        dt = torch.bfloat16 if cfg.training.mps_autocast_dtype == "bfloat16" else torch.float16
+        return False, "mps", dt, True
+    return False, "cuda", torch.float32, False
+
+
+def _mps_mem_suffix(device: torch.device) -> str:
+    if device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "driver_allocated_memory"):
+        drv_mb = torch.mps.driver_allocated_memory() / (1024**2)
+        return f" | mps_drv={drv_mb:.0f}MB"
+    return ""
+
+
+def _clear_mps_cache(device: torch.device) -> None:
+    if device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+        torch.mps.empty_cache()
+
+
 def _evaluate_baseline(
     model: FrameEfficientNetBaseline,
     loader: DataLoader,
     device: torch.device,
-    use_amp: bool = False,
+    autocast_device: str = "cuda",
+    autocast_dtype: torch.dtype = torch.float32,
+    autocast_enabled: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, int]:
     model.eval()
     probs_all: List[float] = []
@@ -49,7 +73,7 @@ def _evaluate_baseline(
                 continue
             app_valid = app[mask].to(device)
             labels_valid = labels[mask]
-            with torch.amp.autocast("cuda", enabled=use_amp):
+            with torch.amp.autocast(autocast_device, dtype=autocast_dtype, enabled=autocast_enabled):
                 video_probs, _frame_logits = model(app_valid)
             probs_all.extend(video_probs.float().detach().cpu().numpy().tolist())
             labels_all.extend(labels_valid.long().numpy().tolist())
@@ -90,9 +114,13 @@ def run_baseline_training(
     )
 
     device = _resolve_device()
-    use_amp = _cuda_amp_enabled(cfg, device)
+    use_cuda_amp, ac_dev, ac_dtype, ac_enabled = _resolve_amp(cfg, device)
+    accum_steps = max(1, int(cfg.training.gradient_accumulation_steps))
+    log_every = int(cfg.training.log_every_steps)
+    amp_label = f"{ac_dev}:{cfg.training.mps_autocast_dtype}" if (ac_enabled and ac_dev == "mps") else str(use_cuda_amp)
     print(
-        f"[baseline][seed={used_seed}] Training on device={device} (amp={use_amp}, "
+        f"[baseline][seed={used_seed}] Training on device={device} (amp={amp_label}, "
+        f"bs={cfg.training.batch_size}, accum={accum_steps}, eff_bs={cfg.training.batch_size * accum_steps}, "
         f"train={len(train_rows)}, val={len(val_rows)}, test={len(test_rows)})",
         flush=True,
     )
@@ -103,44 +131,83 @@ def run_baseline_training(
         lr=cfg.training.learning_rate,
         weight_decay=cfg.training.weight_decay,
     )
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=use_cuda_amp)
 
     best_val_auc = -1.0
     patience = 0
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     output_json.parent.mkdir(parents=True, exist_ok=True)
+    total_steps = len(train_loader)
 
     for epoch in range(cfg.training.epochs):
         t_ep = time.perf_counter()
         model.train()
-        running_loss = 0.0
+        running_loss_t = torch.zeros((), device=device, dtype=torch.float32)
         seen = 0
-        for app, _res, labels, face_ok, _paths in train_loader:
+        accum_count = 0
+        optimizer.zero_grad(set_to_none=True)
+        for step_idx, (app, _res, labels, face_ok, _paths) in enumerate(train_loader, start=1):
             mask = face_ok.bool()
             if not mask.any():
                 continue
             app_v = app[mask].to(device)
             y_v = labels[mask].to(device)
-            optimizer.zero_grad(set_to_none=True)
-            with torch.amp.autocast("cuda", enabled=use_amp):
+            with torch.amp.autocast(ac_dev, dtype=ac_dtype, enabled=ac_enabled):
                 video_probs, _ = model(app_v)
                 p = torch.clamp(video_probs.float(), 1e-6, 1.0 - 1e-6)
                 y_f = y_v.float()
                 weights = torch.where(y_f > 0.5, torch.full_like(y_f, pos_weight), torch.ones_like(y_f))
                 loss = -(weights * (y_f * torch.log(p) + (1.0 - y_f) * torch.log(1.0 - p))).mean()
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
-            running_loss += float(loss.item()) * y_v.size(0)
+            scaler.scale(loss / accum_steps).backward()
+            running_loss_t = running_loss_t + loss.detach().float() * y_v.size(0)
             seen += int(y_v.size(0))
+            accum_count += 1
+            if accum_count == accum_steps:
+                scaler.step(optimizer)
+                scaler.update()
+                optimizer.zero_grad(set_to_none=True)
+                accum_count = 0
+            if log_every > 0 and step_idx % log_every == 0:
+                avg_so_far = float(running_loss_t.item()) / max(seen, 1)
+                print(
+                    f"[baseline][seed={used_seed}] Epoch {epoch + 1}/{cfg.training.epochs} "
+                    f"step {step_idx}/{total_steps} | loss={avg_so_far:.4f} | "
+                    f"{time.perf_counter() - t_ep:.1f}s{_mps_mem_suffix(device)}",
+                    flush=True,
+                )
 
-        avg_loss = running_loss / max(seen, 1)
-        y_val, p_val, _ = _evaluate_baseline(model, val_loader, device, use_amp=use_amp)
+        if accum_count > 0:
+            if use_cuda_amp:
+                scaler.unscale_(optimizer)
+            scale_fix = accum_steps / accum_count
+            for param in model.parameters():
+                if param.grad is not None:
+                    param.grad.mul_(scale_fix)
+            if use_cuda_amp:
+                optimizer.step()
+                scaler.update()
+            else:
+                scaler.step(optimizer)
+                scaler.update()
+            optimizer.zero_grad(set_to_none=True)
+
+        avg_loss = float(running_loss_t.item()) / max(seen, 1)
+        _clear_mps_cache(device)
+        y_val, p_val, _ = _evaluate_baseline(
+            model,
+            val_loader,
+            device,
+            autocast_device=ac_dev,
+            autocast_dtype=ac_dtype,
+            autocast_enabled=ac_enabled,
+        )
+        _clear_mps_cache(device)
         val_metrics = compute_classification_metrics(y_val, p_val, threshold=0.5)
         dt = time.perf_counter() - t_ep
         print(
             f"[baseline][seed={used_seed}] Epoch {epoch + 1}/{cfg.training.epochs} | "
-            f"loss={avg_loss:.4f} | val_auc={val_metrics.roc_auc:.4f} | val_f1={val_metrics.f1:.4f} | {dt:.1f}s",
+            f"loss={avg_loss:.4f} | val_auc={val_metrics.roc_auc:.4f} | val_f1={val_metrics.f1:.4f} | "
+            f"{dt:.1f}s{_mps_mem_suffix(device)}",
             flush=True,
         )
         score = val_metrics.roc_auc if val_metrics.roc_auc > 0.0 else val_metrics.f1
@@ -164,18 +231,34 @@ def run_baseline_training(
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(ckpt["model_state_dict"])
 
-    y_val, p_val, val_no_face = _evaluate_baseline(model, val_loader, device, use_amp=use_amp)
+    y_val, p_val, val_no_face = _evaluate_baseline(
+        model,
+        val_loader,
+        device,
+        autocast_device=ac_dev,
+        autocast_dtype=ac_dtype,
+        autocast_enabled=ac_enabled,
+    )
     val_threshold = select_optimal_threshold(y_val, p_val, criterion="f1")
     val_eval = compute_classification_metrics(y_val, p_val, threshold=val_threshold)
 
-    y_test, p_test, test_no_face = _evaluate_baseline(model, test_loader, device, use_amp=use_amp)
+    y_test, p_test, test_no_face = _evaluate_baseline(
+        model,
+        test_loader,
+        device,
+        autocast_device=ac_dev,
+        autocast_dtype=ac_dtype,
+        autocast_enabled=ac_enabled,
+    )
     test_eval = compute_classification_metrics(y_test, p_test, threshold=val_threshold)
 
     payload: Dict[str, object] = {
         "model": "efficientnet_b0_frame_avg",
         "seed": used_seed,
         "device": str(device),
-        "amp": use_amp,
+        "amp": ac_enabled,
+        "batch_size": cfg.training.batch_size,
+        "gradient_accumulation_steps": accum_steps,
         "threshold_selected_on": "validation",
         "threshold": val_threshold,
         "val_metrics": val_eval.to_dict(),

@@ -1,0 +1,51 @@
+{
+  "onnx_path": "artifacts/vtt_detector.onnx",
+  "fp32_size_mb": 36.4331,
+  "parity_max_abs_diff": 1.9073486328125e-06,
+  "parity_atol": 0.0001,
+  "parity_passed": true,
+  "int8_path": "artifacts/vtt_detector.int8.onnx",
+  "int8_size_mb": 10.2583,
+  "hardware": "Linux x86_64 (x86_64)",
+  "fp32_benchmark": {
+    "hardware": "Linux x86_64 (x86_64)",
+    "peak_rss_mb": 2415.53,
+    "profiles": {
+      "5s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 2,
+        "p50_ms": 802.49,
+        "p95_ms": 844.27,
+        "mean_ms": 803.79
+      },
+      "15s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 4,
+        "p50_ms": 1706.11,
+        "p95_ms": 1762.98,
+        "mean_ms": 1710.28
+      }
+    }
+  },
+  "int8_benchmark": {
+    "hardware": "Linux x86_64 (x86_64)",
+    "peak_rss_mb": 2415.53,
+    "profiles": {
+      "5s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 2,
+        "p50_ms": 843.14,
+        "p95_ms": 882.24,
+        "mean_ms": 842.55
+      },
+      "15s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 4,
+        "p50_ms": 1713.77,
+        "p95_ms": 1768.03,
+        "mean_ms": 1714.29
+      }
+    }
+  },
+  "auc_comparison": null
+}

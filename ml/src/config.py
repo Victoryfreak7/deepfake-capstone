@@ -69,6 +69,7 @@ class TrainConfig:
     ablation_seeds: List[int] = field(default_factory=lambda: [42, 123, 999])
     epochs: int = 20
     batch_size: int = 8
+    gradient_accumulation_steps: int = 1
     learning_rate: float = 2e-4
     weight_decay: float = 1e-4
     early_stopping_patience: int = 5
@@ -76,7 +77,20 @@ class TrainConfig:
     balance_train_sampler: bool = False
     num_workers: int = 2
     amp: bool = True
+    mps_autocast_dtype: Optional[str] = None
+    log_every_steps: int = 0
     deterministic: bool = False
+
+    def __post_init__(self) -> None:
+        if self.gradient_accumulation_steps < 1:
+            raise ValueError("gradient_accumulation_steps must be >= 1.")
+        if self.log_every_steps < 0:
+            raise ValueError("log_every_steps must be >= 0.")
+        valid_mps_dtypes = {None, "bfloat16", "float16"}
+        if self.mps_autocast_dtype not in valid_mps_dtypes:
+            raise ValueError(
+                f"Unsupported mps_autocast_dtype '{self.mps_autocast_dtype}'. Expected one of ['bfloat16', 'float16', null]."
+            )
 
 
 @dataclass

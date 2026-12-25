@@ -12,22 +12,43 @@ Every numeric metric in this model card is populated exclusively from JSON artif
 - **Thresholding & Calibration:** Decision threshold and scalar temperature are fit strictly on the validation split.
 
 ## 3. Baseline Results (`ml/results/baseline.json`)
-- **Status:** Pending GPU dataset training run (`ml/results/baseline.json` not yet generated).
+- **Model:** `efficientnet_b0_frame_avg` (seed=42, threshold=0.39)
+- **Test Accuracy:** 0.9464 | **ROC-AUC:** 0.9507 | **Precision:** 0.9333 | **Recall:** 1.0000 | **Specificity:** 0.7857 | **F1:** 0.9655
+- **Confusion Matrix (`[[tn, fp], [fn, tp]]`):** `[[11, 3], [0, 42]]`
 
 ## 4. Ablation Results (`ml/results/ablation.json`)
-- **Status:** Pending 3-seed GPU ablation run (`ml/results/ablation.json` not yet generated).
+
+| Mode | ROC-AUC (mean ± std) | F1 (mean ± std) | Recall (mean ± std) |
+|---|---:|---:|---:|
+| `appearance_only` | 0.8880 ± 0.0096 | 0.9248 ± 0.0049 | 0.9762 ± 0.0000 |
+| `motion_only` | 0.6542 ± 0.0450 | 0.8571 ± 0.0000 | 1.0000 ± 0.0000 |
+| `fused` | 0.8594 ± 0.0375 | 0.9220 ± 0.0085 | 0.9841 ± 0.0112 |
+- **Fusion vs Appearance-Only Delta AUC:** `-0.02862811791383224`
 
 ## 5. Cross-Dataset Generalization (`ml/results/cross_dataset.json`)
 - **Status:** Pending FaceForensics++ & Celeb-DF v2 evaluation (`ml/results/cross_dataset.json` not yet generated).
 
 ## 6. Robustness & Evasion (`ml/results/robustness.json`)
-- **Status:** Pending ffmpeg degradation suite (`ml/results/robustness.json` not yet generated).
+
+| Condition | ROC-AUC | Fake Recall | Face Failures |
+|---|---:|---:|---:|
+| `clean` | 0.9014 | 1.0000 | 4 |
+| `crf_23` | 0.8904 | 1.0000 | 3 |
+| `crf_32` | 0.8588 | 1.0000 | 4 |
+| `crf_40` | 0.7415 | 1.0000 | 4 |
+| `height_720` | 0.8265 | 0.9762 | 4 |
+| `height_480` | 0.8389 | 1.0000 | 3 |
+| `height_240` | 0.7798 | 1.0000 | 26 |
+| `gaussian_noise_10` | 0.8265 | 1.0000 | 4 |
+| `crop_8pct` | 0.8704 | 1.0000 | 3 |
+| `rotate_5deg` | 0.9003 | 1.0000 | 3 |
+| `frame_drop_25pct` | 0.9201 | 1.0000 | 4 |
 
 ## 7. Calibration (`ml/results/calibration.json`)
-- **Status:** Pending calibration run (`ml/results/calibration.json` not yet generated).
+- **Temperature (`val`-fit):** `4.366096` | **Test ECE Before:** `0.118151` | **Test ECE After:** `0.197302`
 
 ## 8. ONNX & Quantization Benchmark (`ml/results/onnx_benchmark.json`)
-- **Status:** Pending trained ONNX export & latency benchmark (`ml/results/onnx_benchmark.json` not yet generated).
+- **Hardware:** `Linux x86_64 (x86_64)` | **FP32 Size MB:** `36.4331` | **INT8 Size MB:** `10.2583` | **Parity Max Abs Diff:** `1.9073486328125e-06`
 
 ## 9. Limitations & Uses This Model Must NOT Be Trusted For
 - **Not forensic or legal proof:** Scores reflect statistical patterns learned from finite datasets and must never be used as sole evidence in court, employment, disciplinary, law-enforcement, or journalistic verification decisions.

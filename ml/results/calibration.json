@@ -1,0 +1,165 @@
+{
+  "source_run_json": "ml/results/vtt_fused_seed999.json",
+  "fitted_on": "validation_only",
+  "temperature": 4.366096,
+  "test_ece_before": 0.118151,
+  "test_ece_after": 0.197302,
+  "threshold": 0.11,
+  "test_metrics_after_scaling": {
+    "accuracy": 0.75,
+    "roc_auc": 0.9013605442176871,
+    "precision": 0.75,
+    "recall": 1.0,
+    "specificity": 0.0,
+    "f1": 0.8571428571428571,
+    "threshold": 0.11,
+    "ece": 0.19730183933273032,
+    "confusion_matrix": [
+      [
+        0,
+        14
+      ],
+      [
+        0,
+        42
+      ]
+    ],
+    "support_real": 14,
+    "support_fake": 42
+  },
+  "plots": {
+    "reliability_diagram": "ml/results/reliability_diagram.png",
+    "roc_curve": "ml/results/roc_curve.png",
+    "confusion_matrix": "ml/results/confusion_matrix.png",
+    "saliency_examples": "ml/results/saliency/saliency_examples.png"
+  },
+  "saliency": {
+    "correct": [
+      {
+        "status": "correct",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/bpxckdzddv.mp4",
+        "true_label": 1,
+        "pred_label": 1,
+        "prob": 0.758,
+        "raw_logit": 4.985,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/correct_1_bpxckdzddv.png"
+      },
+      {
+        "status": "correct",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/chzieimrwu.mp4",
+        "true_label": 1,
+        "pred_label": 1,
+        "prob": 0.7576,
+        "raw_logit": 4.9764,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/correct_2_chzieimrwu.png"
+      },
+      {
+        "status": "correct",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/cdbsbdymzd.mp4",
+        "true_label": 1,
+        "pred_label": 1,
+        "prob": 0.757,
+        "raw_logit": 4.9624,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/correct_3_cdbsbdymzd.png"
+      }
+    ],
+    "wrong": [
+      {
+        "status": "wrong",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/ehccixxzoe.mp4",
+        "true_label": 0,
+        "pred_label": 1,
+        "prob": 0.7543,
+        "raw_logit": 4.9,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/wrong_1_ehccixxzoe.png"
+      },
+      {
+        "status": "wrong",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/afoovlsmtx.mp4",
+        "true_label": 0,
+        "pred_label": 1,
+        "prob": 0.7538,
+        "raw_logit": 4.8865,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/wrong_2_afoovlsmtx.png"
+      },
+      {
+        "status": "wrong",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/agrmhtjdlk.mp4",
+        "true_label": 0,
+        "pred_label": 1,
+        "prob": 0.7533,
+        "raw_logit": 4.8724,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/wrong_3_agrmhtjdlk.png"
+      }
+    ],
+    "grid_path": "ml/results/saliency/saliency_examples.png",
+    "examples": [
+      {
+        "status": "correct",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/bpxckdzddv.mp4",
+        "true_label": 1,
+        "pred_label": 1,
+        "prob": 0.758,
+        "raw_logit": 4.985,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/correct_1_bpxckdzddv.png"
+      },
+      {
+        "status": "correct",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/chzieimrwu.mp4",
+        "true_label": 1,
+        "pred_label": 1,
+        "prob": 0.7576,
+        "raw_logit": 4.9764,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/correct_2_chzieimrwu.png"
+      },
+      {
+        "status": "correct",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/cdbsbdymzd.mp4",
+        "true_label": 1,
+        "pred_label": 1,
+        "prob": 0.757,
+        "raw_logit": 4.9624,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/correct_3_cdbsbdymzd.png"
+      },
+      {
+        "status": "wrong",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/ehccixxzoe.mp4",
+        "true_label": 0,
+        "pred_label": 1,
+        "prob": 0.7543,
+        "raw_logit": 4.9,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/wrong_1_ehccixxzoe.png"
+      },
+      {
+        "status": "wrong",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/afoovlsmtx.mp4",
+        "true_label": 0,
+        "pred_label": 1,
+        "prob": 0.7538,
+        "raw_logit": 4.8865,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/wrong_2_afoovlsmtx.png"
+      },
+      {
+        "status": "wrong",
+        "video_path": "/kaggle/input/datasets/sakshamkapoor7/dadsasd/train_sample_videos/agrmhtjdlk.mp4",
+        "true_label": 0,
+        "pred_label": 1,
+        "prob": 0.7533,
+        "raw_logit": 4.8724,
+        "frame_index": 0,
+        "image_path": "ml/results/saliency/wrong_3_agrmhtjdlk.png"
+      }
+    ]
+  }
+}

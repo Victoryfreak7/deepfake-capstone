@@ -361,3 +361,67 @@ def test_vtt_differential_optimizer_lr_and_grad_clipping(tmp_path: Path, monkeyp
         seed=42,
     )
     assert clip_norms == [1.0]
+
+
+def test_gradient_accumulation_and_mps_amp_helpers(tmp_path: Path, monkeypatch, capsys) -> None:
+    from ml.src.data import dataset as ds_mod
+    from ml.src.data.preprocessing import ClipExtractionResult
+    from ml.src.training.train_baseline import _resolve_amp as _baseline_resolve_amp
+    from ml.src.training.train_vtt import _resolve_amp as _vtt_resolve_amp
+
+    cfg_mps = AppMLConfig(training=TrainConfig(amp=True, mps_autocast_dtype="bfloat16"))
+    assert _baseline_resolve_amp(cfg_mps, torch.device("mps")) == (False, "mps", torch.bfloat16, True)
+    assert _vtt_resolve_amp(cfg_mps, torch.device("mps")) == (False, "mps", torch.bfloat16, True)
+    assert _vtt_resolve_amp(cfg_mps, torch.device("cuda")) == (True, "cuda", torch.float16, True)
+    assert _vtt_resolve_amp(cfg_mps, torch.device("cpu")) == (False, "cuda", torch.float32, False)
+
+    rows: List[ManifestRow] = []
+    for split, start_idx, count in [("train", 0, 3), ("val", 3, 2), ("test", 5, 2)]:
+        for offset in range(count):
+            idx = start_idx + offset
+            vp = tmp_path / f"ga_{idx}.mp4"
+            _write_synthetic_face_video(vp, is_fake=bool(offset % 2), num_frames=4)
+            rows.append(ManifestRow(str(vp), "dfdc", offset % 2, f"ga_src_{idx}", split))
+
+    def fake_extract(video_path, num_frames=4, image_size=64, **_kwargs):
+        base = np.full((num_frames, image_size, image_size, 3), 0.5, dtype=np.float32)
+        return ClipExtractionResult(base, np.zeros_like(base), True, num_frames, num_frames, 0.0, 0.4)
+
+    monkeypatch.setattr(ds_mod, "extract_synchronized_clip", fake_extract)
+    monkeypatch.setattr("ml.src.training.train_baseline._resolve_device", lambda: torch.device("cpu"))
+    monkeypatch.setattr("ml.src.training.train_vtt._resolve_device", lambda: torch.device("cpu"))
+
+    cfg = AppMLConfig(
+        preprocessing=PreprocessingConfig(num_frames=4, image_size=64),
+        model=ModelConfig(
+            mode="fused",
+            appearance_backbone="patch_vit",
+            pretrained_appearance=False,
+            embed_dim=32,
+            patch_size=16,
+            spatial_depth=1,
+            temporal_depth=1,
+            num_heads=2,
+            baseline_pretrained=False,
+        ),
+        training=TrainConfig(epochs=1, batch_size=1, gradient_accumulation_steps=2, log_every_steps=2, num_workers=0),
+    )
+
+    clip_norms: List[float] = []
+    orig_clip = torch.nn.utils.clip_grad_norm_
+    monkeypatch.setattr(
+        torch.nn.utils,
+        "clip_grad_norm_",
+        lambda p, max_norm, *a, **k: (clip_norms.append(float(max_norm)), orig_clip(p, max_norm, *a, **k))[1],
+    )
+
+    base_out = run_baseline_training(cfg, rows=rows, output_json=tmp_path / "b.json", checkpoint_path=tmp_path / "b.pt", seed=42)
+    vtt_out = run_vtt_training(cfg, rows=rows, output_json=tmp_path / "v.json", checkpoint_path=tmp_path / "v.pt", mode="fused", seed=42)
+    out_text = capsys.readouterr().out
+
+    assert base_out["batch_size"] == 1
+    assert base_out["gradient_accumulation_steps"] == 2
+    assert vtt_out["batch_size"] == 1
+    assert vtt_out["gradient_accumulation_steps"] == 2
+    assert clip_norms == [1.0, 1.0]
+    assert "step 2/3" in out_text
