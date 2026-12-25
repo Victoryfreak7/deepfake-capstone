@@ -1,0 +1,57 @@
+{
+  "model": "efficientnet_b0_frame_avg",
+  "seed": 42,
+  "device": "cuda",
+  "amp": true,
+  "batch_size": 8,
+  "gradient_accumulation_steps": 1,
+  "threshold_selected_on": "validation",
+  "threshold": 0.21,
+  "val_metrics": {
+    "accuracy": 0.8983050847457628,
+    "roc_auc": 0.9333333333333333,
+    "precision": 0.8823529411764706,
+    "recall": 1.0,
+    "specificity": 0.5714285714285714,
+    "f1": 0.9375,
+    "threshold": 0.21,
+    "ece": 0.1017153465141684,
+    "confusion_matrix": [
+      [
+        8,
+        6
+      ],
+      [
+        0,
+        45
+      ]
+    ],
+    "support_real": 14,
+    "support_fake": 45
+  },
+  "test_metrics": {
+    "accuracy": 0.9166666666666666,
+    "roc_auc": 0.9555555555555556,
+    "precision": 0.9,
+    "recall": 1.0,
+    "specificity": 0.6666666666666666,
+    "f1": 0.9473684210526315,
+    "threshold": 0.21,
+    "ece": 0.08657450973987585,
+    "confusion_matrix": [
+      [
+        10,
+        5
+      ],
+      [
+        0,
+        45
+      ]
+    ],
+    "support_real": 15,
+    "support_fake": 45
+  },
+  "val_no_face_count": 0,
+  "test_no_face_count": 0,
+  "checkpoint_path": "ml/results_v2/checkpoints/baseline_efficientnet_b0.pt"
+}
