@@ -53,7 +53,11 @@ def export_vtt_to_onnx(
         dynamo=False,
     )
 
-    session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    sess_opts = ort.SessionOptions()
+    sess_opts.intra_op_num_threads = 1
+    sess_opts.inter_op_num_threads = 1
+    sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    session = ort.InferenceSession(str(onnx_path), sess_options=sess_opts, providers=["CPUExecutionProvider"])
     ort_out = session.run(
         None,
         {"appearance": dummy_app.numpy(), "residual": dummy_res.numpy()},

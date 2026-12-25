@@ -72,7 +72,12 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg2://deepfake:ci_password@localhost:5432/deepfake_test
           REDIS_URL: redis://localhost:6379/0
-        run: pytest -v -o faulthandler_timeout=60
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          pytest -v -o faulthandler_timeout=60 ml/tests
+          pytest -v -o faulthandler_timeout=60 backend/tests
 
   frontend-checks:
     runs-on: ubuntu-latest
