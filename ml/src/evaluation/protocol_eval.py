@@ -365,7 +365,7 @@ def main() -> None:
         if args.predictions_jsonl:
             records = _load_predictions_jsonl(Path(args.predictions_jsonl))
         else:
-            rows = [r for r in load_manifest(manifest_file) if r.dataset == "ffpp" and r.split == "val"]
+            rows = [r for r in load_manifest(manifest_file) if r.dataset == "faceforensics" and r.split == "val"]
             if not rows:
                 raise SystemExit("No FF++ validation rows found in manifest.")
             records = _score_rows_with_onnx(rows, onnx_path, args.release_id, cfg_path)
