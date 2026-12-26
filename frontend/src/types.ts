@@ -20,6 +20,19 @@ export interface SegmentScore {
   motion_score?: number;
 }
 
+export interface C2paMetadata {
+  available: boolean;
+  status: "present" | "absent" | "unavailable" | "error";
+  active_manifest: string | null;
+  claim_generator: string | null;
+  title: string | null;
+  issuer: string | null;
+  validation_state: string | null;
+  validation_codes: string[];
+  assertions: string[];
+  note: string;
+}
+
 export interface InferenceResultJson {
   model_version: string;
   status: "ok" | "no_face";
@@ -30,7 +43,10 @@ export interface InferenceResultJson {
     motion?: number | null;
   };
   segments: SegmentScore[];
-  metadata?: Record<string, unknown>;
+  metadata?: {
+    c2pa?: C2paMetadata;
+    [key: string]: unknown;
+  };
 }
 
 export interface CitedSegment {

@@ -89,3 +89,106 @@ def test_explainer_five_fixed_cases_including_uncertain_and_clear_real() -> None
             assert out.validation_passed is True
         else:
             assert out.mode == "template"
+
+
+def test_explainer_live_http_path_valid_rejected_and_error(monkeypatch) -> None:
+    import json
+
+    from backend.app.services import explainer as exp_mod
+
+    settings = Settings(
+        environment="test",
+        explainer_api_key="test-key-not-real",
+        explainer_base_url="https://llm.example.test/v1",
+        explainer_model="gpt-4o-mini",
+    )
+    res = _sample_result()
+    res["metadata"] = {"local_path": "/Users/private/secret.mp4"}
+
+    captured: list[dict] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict) -> None:
+            self.status_code = status_code
+            self._body = body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self) -> dict:
+            return self._body
+
+    # 1. Valid LLM response passes strict validation and strips metadata paths
+    def _mock_ok(url: str, headers: dict, json_payload: dict | None = None, **kwargs):
+        captured.append({"url": url, "headers": headers, "body": kwargs.get("json", json_payload)})
+        return _FakeResp(
+            200,
+            {
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50},
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "summary": "Overall score is 84.0% during 0.0s-1.6s across streams.",
+                                    "confidence_note": "Elevated statistical score.",
+                                    "cited_segments": [
+                                        {"start_sec": 0.0, "end_sec": 1.6, "score": 0.84, "note": "top clip"}
+                                    ],
+                                    "disclaimer": "This is statistical evidence, not proof.",
+                                }
+                            )
+                        }
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(exp_mod.httpx, "post", _mock_ok)
+    ok_out = generate_grounded_explanation(res, settings)
+    assert ok_out.mode == "llm"
+    assert ok_out.validation_passed is True
+    assert ok_out.estimated_cost_usd > 0.0
+    assert captured[0]["url"] == "https://llm.example.test/v1/chat/completions"
+    assert captured[0]["headers"]["Authorization"] == "Bearer test-key-not-real"
+    user_payload = json.loads(captured[0]["body"]["messages"][1]["content"])
+    assert "metadata" not in user_payload
+    assert "/Users/private" not in captured[0]["body"]["messages"][1]["content"]
+
+    # 2. Hallucinated timestamp in HTTP 200 falls back to template
+    def _mock_bad_ts(*_args, **_kwargs):
+        return _FakeResp(
+            200,
+            {
+                "usage": {"prompt_tokens": 50, "completion_tokens": 20},
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "summary": "Anomalous clip at 9.9s-11.2s with 84.0% score.",
+                                    "confidence_note": "Bad ts.",
+                                    "cited_segments": [
+                                        {"start_sec": 9.9, "end_sec": 11.2, "score": 0.84, "note": "fake"}
+                                    ],
+                                    "disclaimer": "Statistical evidence, not proof.",
+                                }
+                            )
+                        }
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(exp_mod.httpx, "post", _mock_bad_ts)
+    bad_out = generate_grounded_explanation(res, settings)
+    assert bad_out.mode == "template"
+    assert bad_out.fallback_reason is not None
+
+    # 3. HTTP 500 falls back cleanly to template
+    monkeypatch.setattr(exp_mod.httpx, "post", lambda *_a, **_k: _FakeResp(500, {}))
+    err_out = generate_grounded_explanation(res, settings)
+    assert err_out.mode == "template"
+    assert err_out.fallback_reason is not None
+    assert "LLM error" in err_out.fallback_reason

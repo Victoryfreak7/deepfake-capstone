@@ -102,6 +102,90 @@ def _assign_group_splits(
     return group_to_split
 
 
+def build_dfdc_multi_rows(
+    dfdc_roots: Sequence[Path],
+    identity_csv: Optional[Path] = None,
+    train_ratio: float = 0.70,
+    val_ratio: float = 0.15,
+    test_ratio: float = 0.15,
+    seed: int = 42,
+) -> List[ManifestRow]:
+    """
+    Merge multiple DFDC train_part directories (each containing metadata.json)
+    into one shared Union-Find source/identity graph so no original video crosses splits.
+    """
+    if not dfdc_roots:
+        return []
+    identity_map = _load_identity_map(identity_csv)
+    uf = _UnionFind()
+    records: List[Tuple[str, int, str, str]] = []
+    seen_paths: set[str] = set()
+
+    for root in dfdc_roots:
+        meta_file = root / "metadata.json"
+        if not meta_file.exists():
+            raise FileNotFoundError(f"DFDC metadata.json not found at: {meta_file}")
+        with meta_file.open("r", encoding="utf-8") as fp:
+            metadata: Dict[str, dict] = json.load(fp)
+        for filename, info in sorted(metadata.items()):
+            video_file = root / filename
+            if not video_file.exists():
+                continue
+            video_str = str(video_file)
+            if video_str in seen_paths:
+                continue
+            seen_paths.add(video_str)
+            label_str = str(info.get("label", "")).strip().upper()
+            if label_str == "REAL":
+                label = 0
+            elif label_str == "FAKE":
+                label = 1
+            else:
+                continue
+
+            stem = Path(filename).stem
+            original_name = str(info.get("original") or "").strip()
+            original_stem = Path(original_name).stem if original_name else ""
+
+            node = f"dfdc:{stem}"
+            uf.find(node)
+            if original_stem:
+                uf.union(node, f"dfdc:{original_stem}")
+            if stem in identity_map:
+                uf.union(node, f"ident:{identity_map[stem]}")
+            if original_stem and original_stem in identity_map:
+                uf.union(node, f"ident:{identity_map[original_stem]}")
+
+            records.append((video_str, label, node, original_stem or stem))
+
+    group_labels: Dict[str, List[int]] = defaultdict(list)
+    for _path, label, node, _orig in records:
+        group_labels[uf.find(node)].append(label)
+
+    group_to_split = _assign_group_splits(
+        group_labels=group_labels,
+        train_ratio=train_ratio,
+        val_ratio=val_ratio,
+        test_ratio=test_ratio,
+        seed=seed,
+    )
+
+    rows: List[ManifestRow] = []
+    for path, label, node, orig in records:
+        sid = uf.find(node)
+        rows.append(
+            ManifestRow(
+                video_path=path,
+                dataset="dfdc",
+                label=label,
+                source_id=sid,
+                split=group_to_split[sid],
+                original_id=f"dfdc:{orig}",
+            )
+        )
+    return rows
+
+
 def build_dfdc_rows(
     dfdc_root: Path,
     metadata_path: Optional[Path] = None,
@@ -449,7 +533,19 @@ def main() -> None:
     cfg = load_config(args.config)
     all_rows: List[ManifestRow] = []
 
-    if cfg.paths.dfdc_root:
+    dfdc_multi = [Path(p) for p in (cfg.paths.dfdc_roots or []) if p]
+    if dfdc_multi:
+        all_rows.extend(
+            build_dfdc_multi_rows(
+                dfdc_roots=dfdc_multi,
+                identity_csv=Path(cfg.paths.dfdc_identity_csv) if cfg.paths.dfdc_identity_csv else None,
+                train_ratio=cfg.splits.train_ratio,
+                val_ratio=cfg.splits.val_ratio,
+                test_ratio=cfg.splits.test_ratio,
+                seed=cfg.splits.seed,
+            )
+        )
+    elif cfg.paths.dfdc_root:
         dfdc_rows = build_dfdc_rows(
             dfdc_root=Path(cfg.paths.dfdc_root),
             metadata_path=Path(cfg.paths.dfdc_metadata) if cfg.paths.dfdc_metadata else None,

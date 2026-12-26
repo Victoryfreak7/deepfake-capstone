@@ -10,6 +10,7 @@ import yaml
 @dataclass
 class PathsConfig:
     dfdc_root: Optional[str] = None
+    dfdc_roots: Optional[List[str]] = None
     dfdc_metadata: Optional[str] = None
     dfdc_identity_csv: Optional[str] = None
     ffpp_root: Optional[str] = None

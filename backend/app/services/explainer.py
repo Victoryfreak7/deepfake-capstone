@@ -207,6 +207,14 @@ def generate_grounded_explanation(
     candidate: Optional[Dict[str, Any]] = llm_override
     est_cost = 0.0
     if candidate is None:
+        safe_evidence = {
+            "model_version": result_json.get("model_version"),
+            "status": result_json.get("status"),
+            "verdict": result_json.get("verdict"),
+            "probability": result_json.get("probability"),
+            "stream_scores": result_json.get("stream_scores") or {},
+            "segments": result_json.get("segments") or [],
+        }
         prompt = (
             "Summarize ONLY the provided JSON model result in plain language. "
             "Do NOT claim visual details not in the JSON. Every suspicious claim must cite an exact start_sec/end_sec "
@@ -223,7 +231,7 @@ def generate_grounded_explanation(
                     "temperature": 0.0,
                     "messages": [
                         {"role": "system", "content": prompt},
-                        {"role": "user", "content": json.dumps(result_json)},
+                        {"role": "user", "content": json.dumps(safe_evidence)},
                     ],
                 },
                 timeout=15.0,

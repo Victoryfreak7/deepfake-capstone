@@ -55,7 +55,7 @@ jobs:
           pip install -r ml/requirements.txt -r backend/requirements.txt
 
       - name: Run Ruff lint
-        run: ruff check ml/src ml/tests backend scripts/dev_server.py scripts/export_baseline_onnx.py
+        run: ruff check ml/src ml/tests backend scripts/dev_server.py scripts/export_baseline_onnx.py scripts/run_scaleup_kaggle.py
 
       - name: Verify backend import isolation (without ML training packages)
         run: >-

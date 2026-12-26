@@ -110,3 +110,66 @@ def test_celebdf_label_convention_verification(tmp_path: Path) -> None:
         detect_celebdf_label_convention(
             ["1 Celeb-real/id1_0000.mp4", "1 Celeb-synthesis/id1_id0_0000.mp4"]
         )
+
+
+def test_dfdc_multi_part_grouping_and_kaggle_autodiscovery(tmp_path: Path) -> None:
+    from ml.src.data.make_splits import build_dfdc_multi_rows
+    from scripts.run_scaleup_kaggle import build_scaleup_config, discover_kaggle_datasets
+
+    part0 = tmp_path / "dfdc_train_part_0"
+    part1 = tmp_path / "dfdc_train_part_1"
+    part0.mkdir()
+    part1.mkdir()
+
+    # Shared original "orig_a.mp4" spans across part0 and part1 -> must stay in the same split
+    for p, fname in [(part0, "orig_a.mp4"), (part0, "fake_a1.mp4"), (part1, "fake_a2.mp4"), (part1, "orig_b.mp4"), (part0, "orig_c.mp4"), (part1, "orig_d.mp4")]:
+        _touch(p / fname)
+
+    (part0 / "metadata.json").write_text(
+        json.dumps(
+            {
+                "orig_a.mp4": {"label": "REAL", "original": None},
+                "fake_a1.mp4": {"label": "FAKE", "original": "orig_a.mp4"},
+                "orig_c.mp4": {"label": "REAL", "original": None},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (part1 / "metadata.json").write_text(
+        json.dumps(
+            {
+                "fake_a2.mp4": {"label": "FAKE", "original": "orig_a.mp4"},
+                "orig_b.mp4": {"label": "REAL", "original": None},
+                "orig_d.mp4": {"label": "REAL", "original": None},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    rows = build_dfdc_multi_rows([part0, part1], seed=42)
+    assert len(rows) == 6
+    validate_manifest_no_leakage(rows)
+    by_name = {Path(r.video_path).name: r.split for r in rows}
+    assert by_name["orig_a.mp4"] == by_name["fake_a1.mp4"] == by_name["fake_a2.mp4"]
+
+    # Verify FF++ + Celeb-DF v2 + multi-part DFDC auto-discovery
+    ffpp_splits = tmp_path / "ffpp" / "splits"
+    ffpp_splits.mkdir(parents=True)
+    for sf in ("train.json", "val.json", "test.json"):
+        (ffpp_splits / sf).write_text("[]", encoding="utf-8")
+    celeb_dir = tmp_path / "celebdf"
+    celeb_dir.mkdir()
+    (celeb_dir / "List_of_testing_videos.txt").write_text("", encoding="utf-8")
+
+    discovered = discover_kaggle_datasets(tmp_path)
+    assert len(discovered["dfdc_roots"]) == 2
+    assert discovered["ffpp_splits_dir"] == str(ffpp_splits)
+    assert discovered["celebdf_root"] == str(celeb_dir)
+
+    cfg = build_scaleup_config(discovered)
+    assert cfg["paths"]["dfdc_root"] is None
+    assert len(cfg["paths"]["dfdc_roots"]) == 2
+    assert cfg["preprocessing"]["face_detector"] == "yunet"
+    assert cfg["preprocessing"]["strong_webcam_aug"] is True
+    assert cfg["training"]["label_smoothing"] == 0.05
+    assert cfg["training"]["balance_train_sampler"] is True

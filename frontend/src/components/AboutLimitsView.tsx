@@ -7,9 +7,9 @@ export default function AboutLimitsView() {
         </p>
         <h2 className="font-display text-3xl text-zinc-100">About &amp; Screening Limits</h2>
         <p className="max-w-2xl text-sm leading-relaxed text-zinc-400">
-          VeritasScan is a reproducible research screening workstation built around a Dual-Stream
-          Vision-Temporal Transformer. Its outputs provide statistical risk indicators—never
-          forensic certainty or legal proof.
+          VeritasScan is a reproducible research screening workstation designed to evaluate and
+          expose model failure under dataset shift. Its outputs provide statistical risk
+          indicators—never forensic certainty or legal proof.
         </p>
       </header>
 
@@ -32,10 +32,10 @@ export default function AboutLimitsView() {
       <div className="grid gap-4 md:grid-cols-2">
         <article className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5">
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
-            Pipeline Architecture
+            Current Runtime
           </p>
           <h3 className="font-display mt-1 text-xl text-zinc-100">
-            Synchronized Dual-Stream Screening
+            Evidence-Driven Video Screening
           </h3>
           <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-300">
             <li>
@@ -45,14 +45,22 @@ export default function AboutLimitsView() {
               when no analyzable face is detected.
             </li>
             <li>
-              <span className="font-mono text-zinc-400">02 · Dual Streams:</span> Scores both
-              frame appearance and temporal residual motion (<span className="font-mono">|F_t − F_(t−1)|</span>)
-              via ONNX Runtime CPU workers, aggregating clip risk with top-k mean pooling.
+              <span className="font-mono text-zinc-400">02 · Model Release:</span> The current
+              deployed release scores frame appearance and temporal residual motion (
+              <span className="font-mono">|F_t − F_(t−1)|</span>) via ONNX Runtime CPU workers.
+              Its model hash, preprocessing, threshold, and aggregation policy are published for
+              reproducibility.
             </li>
             <li>
               <span className="font-mono text-zinc-400">03 · Grounded Explainer:</span> Summarizes
               only verified JSON clip timestamps and scores, falling back deterministically if any
               unverified claim or timestamp is detected.
+            </li>
+            <li>
+              <span className="font-mono text-zinc-400">Research Finding:</span> The simpler
+              EfficientNet-B0 baseline outperformed the dual-stream VTT in the reported ablations;
+              the VTT is retained as an evaluated research direction, not presented as a superior
+              architecture.
             </li>
           </ul>
         </article>

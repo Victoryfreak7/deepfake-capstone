@@ -26,7 +26,17 @@ Key settings in `configs/scaleup_kaggle.yaml` (all dataset paths start as `null`
 - **Model:** `mode: fused`, `appearance_backbone: efficientnet_b0`, `pretrained_appearance: true`, `dropout: 0.15`, `aux_loss_weight: 0.3`.
 - **Training:** `epochs: 20`, `batch_size: 8`, `learning_rate: 0.0002`, `weight_decay: 0.0001`, `early_stopping_patience: 5`, `use_class_weights: true`, `balance_train_sampler: true`, `label_smoothing: 0.05`, `amp: true`, `ablation_seeds: [42, 123, 999]`, `num_workers: 2`, `log_every_steps: 25`.
 
-## 4. Kaggle GPU Execution Steps
+## 4. Turnkey 1-Command Kaggle Runner (`scripts/run_scaleup_kaggle.py`)
+After cloning/pulling this repo on Kaggle and attaching one or more DFDC part folders (`dfdc_train_part_*`), FaceForensics++ (official `train.json`/`val.json`/`test.json`), and/or Celeb-DF v2 (`List_of_testing_videos.txt`) via **Add Input**, run:
+
+```bash
+!cd /kaggle/working/deepfake-capstone && python -u scripts/run_scaleup_kaggle.py --dry-run
+!cd /kaggle/working/deepfake-capstone && python -u scripts/run_scaleup_kaggle.py
+```
+
+The runner auto-discovers every attached dataset under `/kaggle/input`, merges multiple DFDC parts via `dfdc_roots` in one shared Union-Find source/identity graph so no `original` video crosses splits, downloads `face_detection_yunet_2023mar.onnx` if missing, trains baseline + `appearance_only` + `fused` (add `--run-ablations` for all 3 seeds), runs `cross_dataset.py` automatically when both FF++ and Celeb-DF v2 are present, runs robustness + calibration + ONNX exports + model card, and archives `/kaggle/working/capstone_scaleup_outputs.tar.gz`.
+
+## 5. Manual Kaggle GPU Execution Steps
 1. **Verify YuNet model file** is placed at `artifacts/models/face_detection_yunet_2023mar.onnx` (not committed to Git).
 2. **Build leakage-free manifest CSV** and inspect the simulated random-split leakage report:
    ```bash

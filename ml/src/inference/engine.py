@@ -116,6 +116,7 @@ class ONNXDeepfakeEngine:
         uncertain_high: float = 0.65,
         detector: Optional[FaceDetector] = None,
         face_detector: str = "haar",
+        min_face_size: int = 40,
         yunet_model_path: Optional[str | Path] = None,
         face_score_threshold: float = 0.6,
     ) -> None:
@@ -145,7 +146,7 @@ class ONNXDeepfakeEngine:
         self.uncertain_high = uncertain_high
         self.detector = detector or build_face_detector(
             face_detector,
-            min_face_size=40,
+            min_face_size=min_face_size,
             yunet_model_path=yunet_model_path,
             score_threshold=face_score_threshold,
         )

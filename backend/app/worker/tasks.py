@@ -14,9 +14,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.dummy_onnx import ensure_dummy_onnx_model
+from backend.app.core.model_release import verify_runtime_release
 from backend.app.core.storage import StorageProtocol, get_storage_backend
 from backend.app.db.models import Job
 from backend.app.db.session import SessionLocal
+from backend.app.services.c2pa import inspect_c2pa_metadata
 from backend.app.services.validation import UploadValidationError, validate_media_file
 from ml.src.inference.engine import ONNXDeepfakeEngine
 
@@ -35,12 +37,43 @@ def _apply_worker_memory_limit(max_memory_mb: int) -> None:
 
 
 @lru_cache(maxsize=2)
-def _get_engine(onnx_path: str, model_version: str, threshold: float, temperature: float) -> ONNXDeepfakeEngine:
+def _get_engine(
+    onnx_path: str,
+    model_version: str,
+    threshold: float,
+    temperature: float,
+    num_frames: int,
+    stride: int,
+    image_size: int,
+    face_margin: float,
+    min_detected_frames: int,
+    clip_aggregation: str,
+    top_k_fraction: float,
+    uncertain_low: float,
+    uncertain_high: float,
+    face_detector: str,
+    yunet_model_path: str,
+    face_score_threshold: float,
+    min_face_size: int,
+) -> ONNXDeepfakeEngine:
     return ONNXDeepfakeEngine(
         onnx_path=onnx_path,
         model_version=model_version,
         threshold=threshold,
         temperature=temperature,
+        num_frames=num_frames,
+        stride=stride,
+        image_size=image_size,
+        face_margin=face_margin,
+        min_detected_frames=min_detected_frames,
+        clip_aggregation=clip_aggregation,
+        top_k_fraction=top_k_fraction,
+        uncertain_low=uncertain_low,
+        uncertain_high=uncertain_high,
+        face_detector=face_detector,
+        yunet_model_path=yunet_model_path,
+        face_score_threshold=face_score_threshold,
+        min_face_size=min_face_size,
     )
 
 
@@ -51,6 +84,8 @@ def execute_job(
     settings: Settings,
     engine: Optional[ONNXDeepfakeEngine] = None,
 ) -> Job:
+    if settings.environment == "production":
+        verify_runtime_release(settings)
     job = db.query(Job).filter(Job.id == job_id).first()
     if job is None:
         raise ValueError(f"Job not found: {job_id}")
@@ -85,8 +120,25 @@ def execute_job(
                     settings.model_version,
                     settings.inference_threshold,
                     settings.inference_temperature,
+                    settings.inference_num_frames,
+                    settings.inference_clip_stride,
+                    settings.inference_image_size,
+                    settings.inference_face_margin,
+                    settings.inference_min_detected_frames,
+                    settings.inference_clip_aggregation,
+                    settings.inference_top_k_fraction,
+                    settings.inference_uncertain_low,
+                    settings.inference_uncertain_high,
+                    settings.inference_face_detector,
+                    settings.inference_yunet_model_path,
+                    settings.inference_face_score_threshold,
+                    settings.inference_min_face_size,
                 )
             result = infer_engine.predict_video(local_video)
+            c2pa_meta = inspect_c2pa_metadata(local_video)
+            meta = result.setdefault("metadata", {})
+            if isinstance(meta, dict):
+                meta["c2pa"] = c2pa_meta
 
         job.result_json = result
         job.model_version = str(result.get("model_version", settings.model_version))

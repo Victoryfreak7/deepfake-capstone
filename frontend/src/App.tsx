@@ -608,7 +608,7 @@ export default function App() {
                   VeritasScan
                 </h1>
                 <p className="font-mono text-[9px] tracking-[0.18em] text-zinc-500 uppercase">
-                  Deepfake Triage Studio
+                  Evidence Screening Studio
                 </p>
               </div>
             </div>
@@ -722,9 +722,10 @@ export default function App() {
                   Authenticate to Screen Video Clips
                 </h2>
                 <p className="max-w-xl text-sm leading-relaxed text-zinc-400">
-                  Upload short facial clips for dual-stream ONNX screening, segment-level playback
-                  inspection, and grounded plain-language summaries. Outputs are statistical
-                  evidence, never forensic proof.
+                  Upload short facial clips for reproducible ONNX screening, segment-level playback
+                  inspection, and grounded plain-language summaries. Compare results against the
+                  published limits and failure analysis; outputs are statistical evidence, never
+                  forensic proof.
                 </p>
               </header>
 
@@ -1147,6 +1148,54 @@ export default function App() {
                                   {formatPercent(activeJob.result_json.stream_scores?.motion)}
                                 </p>
                               </div>
+                            </div>
+                          )}
+
+                          {activeJob.result_json.metadata?.c2pa && (
+                            <div className="rounded-xl border border-white/[0.06] bg-[#141416] p-3.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
+                                  Content Credentials (C2PA)
+                                </p>
+                                <span
+                                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
+                                    activeJob.result_json.metadata.c2pa.status === "present"
+                                      ? "border-[#b8a9f5]/40 bg-[#b8a9f5]/10 text-[#d8cffb]"
+                                      : "border-white/[0.1] bg-white/[0.03] text-zinc-300"
+                                  }`}
+                                >
+                                  {activeJob.result_json.metadata.c2pa.status === "present"
+                                    ? `Present${
+                                        activeJob.result_json.metadata.c2pa.validation_state
+                                          ? ` · ${activeJob.result_json.metadata.c2pa.validation_state}`
+                                          : ""
+                                      }`
+                                    : activeJob.result_json.metadata.c2pa.status === "absent"
+                                      ? "Not Present"
+                                      : activeJob.result_json.metadata.c2pa.status === "unavailable"
+                                        ? "Unavailable"
+                                        : "Read Error"}
+                                </span>
+                              </div>
+                              {activeJob.result_json.metadata.c2pa.status === "present" && (
+                                <dl className="mt-2 grid gap-1.5 font-mono text-[11px] text-zinc-300 sm:grid-cols-2">
+                                  {activeJob.result_json.metadata.c2pa.issuer && (
+                                    <div>
+                                      <dt className="text-zinc-500">Issuer</dt>
+                                      <dd className="truncate">{activeJob.result_json.metadata.c2pa.issuer}</dd>
+                                    </div>
+                                  )}
+                                  {activeJob.result_json.metadata.c2pa.claim_generator && (
+                                    <div>
+                                      <dt className="text-zinc-500">Claim Generator</dt>
+                                      <dd className="truncate">{activeJob.result_json.metadata.c2pa.claim_generator}</dd>
+                                    </div>
+                                  )}
+                                </dl>
+                              )}
+                              <p className="mt-2 text-xs text-zinc-400">
+                                {activeJob.result_json.metadata.c2pa.note}
+                              </p>
                             </div>
                           )}
 

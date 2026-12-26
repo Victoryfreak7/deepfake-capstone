@@ -10,6 +10,7 @@ from slowapi.errors import RateLimitExceeded
 
 from backend.app.api.v1.router import v1_router
 from backend.app.core.config import get_settings
+from backend.app.core.model_release import verify_runtime_release
 from backend.app.core.security import limiter
 from backend.app.core.storage import get_storage_backend
 
@@ -23,6 +24,8 @@ async def lifespan(_app: FastAPI):
         "insecure" in settings.jwt_secret_key or len(settings.jwt_secret_key) < 32
     ):
         raise RuntimeError("Refusing to start production server with default or weak JWT_SECRET_KEY.")
+    if settings.environment == "production":
+        verify_runtime_release(settings)
     if settings.environment not in {"test"}:
         try:
             storage = get_storage_backend(settings)

@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    app_name: str = "Deepfake Detector Capstone API"
+    app_name: str = "VeritasScan Screening API"
     environment: str = "development"
 
     database_url: str = "postgresql+psycopg2://deepfake:change-me-local-dev-only@localhost:5432/deepfake_capstone"
@@ -36,10 +36,33 @@ class Settings(BaseSettings):
     worker_max_memory_mb: int = 2048
     worker_timeout_sec: int = 180
 
+    # Runtime model-release package. GET /v1/model-release publishes the
+    # effective, path-safe configuration used by the worker.
+    model_release_id: str = "vtt-v1-dfdc-haar-fp32"
+    model_version: str = "vtt-v1-dfdc-fp32"
+    model_architecture: str = "dual_stream_vtt"
+    model_benchmark_dataset: str = "DFDC train_sample_videos (400-video subset)"
+    model_benchmark_result: str = "ml/results/vtt_fused_seed999.json"
     onnx_model_path: str = "artifacts/vtt_detector.onnx"
-    model_version: str = "vtt-v1-untrained"
-    inference_threshold: float = 0.5
+    onnx_model_sha256: str = "8b66ab7ab841f769fffe9620bf0fef7a9c65f80b584246f3cdd6fb82e860fae3"
+
+    inference_num_frames: int = 16
+    inference_clip_stride: int = 8
+    inference_image_size: int = 224
+    inference_face_margin: float = 0.15
+    inference_min_detected_frames: int = 1
+    inference_min_face_size: int = 40
+    inference_face_detector: str = "haar"
+    inference_yunet_model_path: str = "/app/models/models/face_detection_yunet_2023mar.onnx"
+    inference_yunet_model_sha256: str = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+    inference_face_score_threshold: float = 0.6
+    inference_clip_aggregation: str = "top_k_mean"
+    inference_top_k_fraction: float = 0.25
+    # vtt_fused_seed999's validation-selected, uncalibrated threshold.
+    inference_threshold: float = 0.11
     inference_temperature: float = 1.0
+    inference_uncertain_low: float = 0.35
+    inference_uncertain_high: float = 0.65
 
     # Local-dev-only settings (only active when environment == "local_dev")
     local_storage_dir: str = "artifacts/local_dev/storage"
