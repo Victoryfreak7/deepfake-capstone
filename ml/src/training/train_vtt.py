@@ -369,10 +369,17 @@ def main() -> None:
     parser.add_argument("--mode", type=str, default=None, choices=["appearance_only", "motion_only", "fused"])
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--output", type=str, default=None)
+    parser.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="Optional comma-separated dataset filter (e.g. faceforensics) to exclude external test sets.",
+    )
     args = parser.parse_args()
 
     cfg = load_config(args.config)
     rows = load_manifest(Path(args.manifest or cfg.paths.manifest_path))
+    datasets_filter = {d.strip() for d in args.datasets.split(",") if d.strip()} if args.datasets else None
     mode = args.mode or cfg.model.mode
     seed = cfg.training.seed if args.seed is None else args.seed
     results_dir = Path(cfg.paths.results_dir)
@@ -388,6 +395,7 @@ def main() -> None:
         checkpoint_path=ckpt_path,
         mode=mode,
         seed=seed,
+        datasets_filter=datasets_filter,
     )
     print(json.dumps({k: v for k, v in report.items() if k not in {"validation_outputs", "test_outputs"}}, indent=2))
 

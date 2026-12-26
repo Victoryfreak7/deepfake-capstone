@@ -87,16 +87,18 @@ def run_baseline_training(
     output_json: Path,
     checkpoint_path: Path,
     seed: Optional[int] = None,
+    datasets_filter: Optional[set[str]] = None,
 ) -> Dict[str, object]:
     validate_manifest_no_leakage(rows)
     used_seed = cfg.training.seed if seed is None else seed
     set_seed(used_seed, deterministic=cfg.training.deterministic)
 
-    train_rows = [r for r in rows if r.split == "train"]
-    val_rows = [r for r in rows if r.split == "val"]
-    test_rows = [r for r in rows if r.split == "test"]
+    filtered = [r for r in rows if (datasets_filter is None or r.dataset in datasets_filter)]
+    train_rows = [r for r in filtered if r.split == "train"]
+    val_rows = [r for r in filtered if r.split == "val"]
+    test_rows = [r for r in filtered if r.split == "test"]
     if not train_rows or not val_rows or not test_rows:
-        raise ValueError("Manifest must contain non-empty train, val, and test splits.")
+        raise ValueError("Filtered manifest must contain non-empty train, val, and test splits.")
 
     train_loader, val_loader, test_loader = build_dataloaders(
         train_rows=train_rows,
@@ -285,18 +287,32 @@ def main() -> None:
     parser.add_argument("--manifest", type=str, default=None)
     parser.add_argument("--output", type=str, default=None)
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="Optional comma-separated dataset filter (e.g. faceforensics) to exclude external test sets.",
+    )
     args = parser.parse_args()
 
     cfg = load_config(args.config)
     manifest_path = Path(args.manifest or cfg.paths.manifest_path)
     rows = load_manifest(manifest_path)
+    datasets_filter = {d.strip() for d in args.datasets.split(",") if d.strip()} if args.datasets else None
 
     results_dir = Path(cfg.paths.results_dir)
     ckpt_dir = Path(cfg.paths.checkpoints_dir)
     out_json = Path(args.output) if args.output else (results_dir / "baseline.json")
     ckpt_path = ckpt_dir / "baseline_efficientnet_b0.pt"
 
-    report = run_baseline_training(cfg, rows=rows, output_json=out_json, checkpoint_path=ckpt_path, seed=args.seed)
+    report = run_baseline_training(
+        cfg,
+        rows=rows,
+        output_json=out_json,
+        checkpoint_path=ckpt_path,
+        seed=args.seed,
+        datasets_filter=datasets_filter,
+    )
     print(json.dumps(report, indent=2))
 
 
