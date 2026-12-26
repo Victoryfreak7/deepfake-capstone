@@ -1,0 +1,87 @@
+# Frozen Protocol v1 configuration: FaceForensics++ (official train/val) -> Celeb-DF v2 (single untouched test).
+# See docs/evaluation_protocol_v1.md. Populate dataset paths after obtaining authorized access.
+# Do NOT commit raw videos, private per-video predictions, .pt checkpoints, or .onnx weights to Git.
+
+paths:
+  dfdc_root: null
+  dfdc_roots: null
+  dfdc_metadata: null
+  dfdc_identity_csv: null
+  ffpp_root: null # e.g., /kaggle/input/<ffpp-dataset>/FaceForensics++
+  ffpp_splits_dir: null # directory containing official train.json, val.json, test.json
+  celebdf_root: null # e.g., /kaggle/input/<celebdf-dataset>/Celeb-DF-v2
+  celebdf_test_list: null # e.g., /kaggle/input/<celebdf-dataset>/Celeb-DF-v2/List_of_testing_videos.txt
+  manifest_path: ml/data/manifest_protocol_v1.csv
+  results_dir: ml/results_protocol_v1
+  checkpoints_dir: ml/results_protocol_v1/checkpoints
+
+splits:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+
+preprocessing:
+  num_frames: 16
+  clip_stride: 8
+  image_size: 224
+  face_margin: 0.15
+  min_face_size: 40
+  min_detected_frames: 1
+  face_detector: yunet
+  yunet_model_path: artifacts/models/face_detection_yunet_2023mar.onnx
+  face_score_threshold: 0.6
+  strong_webcam_aug: true
+  cache_dir: ml/data/clip_cache_protocol_v1_yunet
+
+model:
+  # Primary model is train_baseline.py (EfficientNet-B0 frame avg).
+  # Secondary predeclared ablation is train_vtt.py with mode=fused and appearance_backbone=efficientnet_b0.
+  mode: fused
+  appearance_backbone: efficientnet_b0
+  pretrained_appearance: true
+  embed_dim: 192
+  patch_size: 16
+  spatial_depth: 4
+  temporal_depth: 2
+  num_heads: 3
+  mlp_ratio: 4.0
+  dropout: 0.15
+  aux_loss_weight: 0.3
+  baseline_backbone: efficientnet_b0
+  baseline_pretrained: true
+
+training:
+  seed: 42
+  ablation_seeds: [42]
+  epochs: 20
+  batch_size: 8
+  gradient_accumulation_steps: 1
+  learning_rate: 0.0002
+  weight_decay: 0.0001
+  early_stopping_patience: 5
+  use_class_weights: true
+  balance_train_sampler: true
+  label_smoothing: 0.05
+  num_workers: 2
+  amp: true
+  mps_autocast_dtype: null
+  log_every_steps: 25
+  deterministic: false
+
+inference:
+  clip_aggregation: top_k_mean
+  top_k_fraction: 0.25
+  default_threshold: 0.5
+  uncertain_low: 0.35
+  uncertain_high: 0.65
+  onnx_parity_atol: 0.0001
+  onnx_opset: 17
+
+robustness:
+  crf_levels: [23, 32, 40]
+  heights: [720, 480, 240]
+  noise_sigma: 10.0
+  crop_fraction: 0.08
+  rotation_degrees: 5.0
+  frame_drop_rate: 0.25
