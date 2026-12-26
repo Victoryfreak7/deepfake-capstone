@@ -1,6 +1,8 @@
-# Deepfake Detector Capstone
+# VeritasScan: Deepfake Screening Evaluation Platform
 
-Reproducible dual-stream Vision-Temporal Transformer (VTT) deepfake screening pipeline, ONNX inference engine, private queued FastAPI/PostgreSQL/Redis/MinIO service (plus SQLite `local_dev` mode), and React TypeScript demo (`VeritasScan`).
+VeritasScan is a reproducible deepfake-screening platform built to **evaluate and expose model failure under dataset shift**. It pairs a leakage-aware ML evaluation suite with a private ONNX inference service and React demo—not a claim of reliable forensic detection.
+
+The repository evaluates a simple EfficientNet-B0 baseline alongside dual-stream VTT research variants. The baseline currently performs better; the VTT remains documented as a negative ablation result rather than the project's headline achievement.
 
 > **Verification Status:** End-to-end training, evaluation, ONNX export/benchmarking, backend security guards, grounded explainer, frontend UI, and automated tests are implemented and verified. Benchmarks on the **DFDC `train_sample_videos` (400-video) subset** are complete for both **v1 (Haar)** (`ml/results/`) and **v2 (YuNet)** (`ml/results_v2/`). **Zero-shot cross-dataset evaluation (`FaceForensics++ → Celeb-DF v2`) and multi-part scale-up training remain pending** official dataset access and Kaggle GPU execution. No unverified legacy metrics are claimed.
 
@@ -57,6 +59,11 @@ This is a single-clip domain-shift sanity check, **not** a benchmark metric. Sca
 
 ## Architecture
 See [docs/architecture.md](docs/architecture.md) for the full system diagram covering browser upload via presigned POST, Redis/RQ queue isolation, non-root ONNX worker, PostgreSQL metadata, and grounded explanation validation.
+
+### Deployed-model release contract
+The current application release is **`vtt-v1-dfdc-haar-fp32`**, the v1 Haar/VTT configuration evaluated in `ml/results/vtt_fused_seed999.json`; it is **not** the separately benchmarked v2 YuNet baseline. The API publishes its complete, path-safe inference contract at `GET /v1/model-release`: model artifact SHA-256, detector, frame sampling, preprocessing, aggregation, threshold, uncertainty policy, and linked benchmark artifact. Production startup and the worker reject a missing or hash-mismatched model artifact.
+
+Changing model artifacts requires a new release ID, matching SHA-256, and updated benchmark/model-card evidence. This prevents the deployed detector from silently drifting away from the configuration documented here.
 
 ## Repository Structure
 - `configs/` — `default.yaml` (base Haar config), `dfdc_local.yaml` (low-RAM MPS local config), `ffpp_celebdf_template.yaml` (YuNet cross-dataset template), and `scaleup_kaggle.yaml` (multi-part Kaggle scale-up config).

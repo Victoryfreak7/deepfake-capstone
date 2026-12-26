@@ -47,6 +47,7 @@ def configure_local_dev_env(host: str, port: int) -> tuple[Path, bool]:
         if not onnx_path.exists():
             ensure_dummy_onnx_model(onnx_path)
             os.environ.setdefault("MODEL_VERSION", "vtt-v1-local-dummy")
+            os.environ.setdefault("ONNX_MODEL_SHA256", "")
             generated_dummy = True
     elif default_trained.exists():
         onnx_path = default_trained
@@ -59,6 +60,7 @@ def configure_local_dev_env(host: str, port: int) -> tuple[Path, bool]:
             generated_dummy = True
         os.environ["ONNX_MODEL_PATH"] = str(onnx_path)
         os.environ.setdefault("MODEL_VERSION", "vtt-v1-local-dummy")
+        os.environ.setdefault("ONNX_MODEL_SHA256", "")
 
     return onnx_path, generated_dummy
 
