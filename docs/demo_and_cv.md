@@ -5,7 +5,7 @@
 - **0:00–0:10 — Problem:** “I measured why deepfake detectors fail. A model can score near 0.99 in-domain and fall sharply on unseen data.”
 - **0:10–0:25 — Dashboard:** Open the [results dashboard](https://veritasscan-beryl.vercel.app), show the FF++ and Celeb-DF v2 results, and clarify that this hosted page is a read-only dashboard.
 - **0:25–0:40 — System:** Walk through the upload architecture and explain that the local service validates uploads, queues inference asynchronously, and deletes stored media.
-- **0:40–0:52 — Failure:** Show the 0.9896 to 0.7539 ROC-AUC drop, the 26.40% Celeb-DF false-positive rate at the selected operating point, and the 45% night-time false-positive rate. Say plainly that night-time footage can be mislabeled.
+- **0:40–0:52 — Failure:** “On Celeb-DF, 45% of real videos were flagged at the shipped threshold. My own real night-time clip was also flagged.” Show the 0.9896 to 0.7539 ROC-AUC drop and the 26.40% false-positive rate at the stricter FF++ operating point.
 - **0:52–1:00 — Limit:** “Celeb-DF v2 stays untouched for future tuning. The next model iteration needs a new external test set.”
 
 ## CV bullets

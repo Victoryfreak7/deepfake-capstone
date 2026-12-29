@@ -4,7 +4,7 @@
 
 **I measured why deepfake detectors fail.**
 
-A deepfake-screening service and evaluation study that measures how a strong in-domain score changes on unseen data. Scores are screening signals, never forensic proof.
+A deepfake-screening service and evaluation study that measures how an in-domain score changes on unseen data. Scores are screening signals, never forensic proof.
 
 [**Results dashboard**](https://veritasscan-beryl.vercel.app) · [Protocol report](ml/results_protocol_v1/protocol_v1_report.md) · [Model card](ml/MODEL_CARD.md)
 
@@ -26,21 +26,21 @@ flowchart LR
 
 | Evaluation | ROC-AUC | What it shows |
 |---|---:|---|
-| FF++ validation, EfficientNet-B0 | **0.9896** | Strong in-domain score |
-| FF++ test, dual-stream VTT ablation | 0.9332 | More complex fusion did worse than the baseline (0.9844 test AUC) |
-| Untouched Celeb-DF v2, EfficientNet-B0 | **0.7539** | A 0.2357 AUC drop on unseen data |
+| FF++ test, EfficientNet-B0 baseline | **0.9844** | Shipped model on the in-domain test split |
+| FF++ test, dual-stream VTT ablation | 0.9332 | Fusion trailed the baseline |
+| Untouched Celeb-DF v2, EfficientNet-B0 | **0.7539** | Cross-dataset performance drop |
 
-**Failure is measurable:** at the FF++ threshold selected for at least 95% fake recall, false-positive rate rose from 2.14% on FF++ validation to **26.40% on Celeb-DF v2**. A separate night-time lighting diagnostic also failed: **45% false-positive rate**. Night-time footage can be incorrectly flagged as manipulated.
+**Failure is measurable:** on Celeb-DF v2, the shipped threshold (0.64) flagged 80 of 178 real videos (45%) as manipulated. At the stricter threshold chosen for 95% fake recall on FF++ validation (0.83), the false-positive rate rose from 2.14% to 26.40%.
 
-## Screenshots and demo
+Separately, one self-recorded night-time webcam clip, which was real, scored 0.968 and was flagged as manipulated. This is a single example, not a rate.
 
-- **Screenshots:** [Open the results dashboard](https://veritasscan-beryl.vercel.app) (the hosted page is a read-only dashboard; live uploads are not connected).
-- **60-second demo video:** not published yet. The [60-second recording script](docs/demo_and_cv.md#60-second-demo-script) is ready to record.
+## Dashboard
+
+[Open the results dashboard](https://veritasscan-beryl.vercel.app). The hosted page is read-only; live uploads are not connected.
 
 ## Limitations
 
 - The dashboard does not provide live upload inference. Local uploads require the API and ONNX worker.
-- The night-time diagnostic is limited evidence and should not be generalized beyond the tested clips.
 - Celeb-DF v2 is now a sealed evaluation set. Any model changes must be evaluated on a **new external test set**; tuning against Celeb-DF v2 would contaminate this result.
 - Visual-only screening can fail under dataset shift, night lighting, compression, low resolution, and unseen generators. Scores are not legal or forensic evidence.
 - FF++ and Celeb-DF v2 are restricted to non-commercial academic/research use.
