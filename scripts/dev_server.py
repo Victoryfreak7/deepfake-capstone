@@ -41,18 +41,37 @@ def configure_local_dev_env(host: str, port: int) -> tuple[Path, bool]:
 
     generated_dummy = False
     explicit_onnx = os.environ.get("ONNX_MODEL_PATH")
-    default_trained = REPO_ROOT / "artifacts" / "vtt_detector.onnx"
+    default_v3 = REPO_ROOT / "artifacts" / "baseline_v3_ffpp.onnx"
+    default_v1 = REPO_ROOT / "artifacts" / "vtt_detector.onnx"
+    default_yunet = REPO_ROOT / "artifacts" / "models" / "face_detection_yunet_2023mar.onnx"
     if explicit_onnx:
         onnx_path = Path(explicit_onnx)
         if not onnx_path.exists():
             ensure_dummy_onnx_model(onnx_path)
             os.environ.setdefault("MODEL_VERSION", "vtt-v1-local-dummy")
             os.environ.setdefault("ONNX_MODEL_SHA256", "")
+            os.environ.setdefault("INFERENCE_FACE_DETECTOR", "haar")
             generated_dummy = True
-    elif default_trained.exists():
-        onnx_path = default_trained
+    elif default_v3.exists() and default_yunet.exists():
+        onnx_path = default_v3
         os.environ["ONNX_MODEL_PATH"] = str(onnx_path)
+        os.environ.setdefault("MODEL_RELEASE_ID", "baseline-v3-ffpp-celebdf")
+        os.environ.setdefault("MODEL_VERSION", "baseline-v3-ffpp-yunet-fp32")
+        os.environ.setdefault("MODEL_ARCHITECTURE", "efficientnet_b0_frame_avg")
+        os.environ.setdefault("INFERENCE_FACE_DETECTOR", "yunet")
+        os.environ.setdefault("INFERENCE_YUNET_MODEL_PATH", str(default_yunet))
+        os.environ.setdefault("INFERENCE_THRESHOLD", "0.64")
+    elif default_v1.exists():
+        onnx_path = default_v1
+        os.environ["ONNX_MODEL_PATH"] = str(onnx_path)
+        os.environ.setdefault("MODEL_RELEASE_ID", "vtt-v1-dfdc-haar-fp32")
         os.environ.setdefault("MODEL_VERSION", "vtt-v1-dfdc-fp32")
+        os.environ.setdefault("MODEL_ARCHITECTURE", "dual_stream_vtt")
+        os.environ.setdefault("MODEL_BENCHMARK_DATASET", "DFDC train_sample_videos (400-video subset)")
+        os.environ.setdefault("MODEL_BENCHMARK_RESULT", "ml/results/vtt_fused_seed999.json")
+        os.environ.setdefault("ONNX_MODEL_SHA256", "8b66ab7ab841f769fffe9620bf0fef7a9c65f80b584246f3cdd6fb82e860fae3")
+        os.environ.setdefault("INFERENCE_FACE_DETECTOR", "haar")
+        os.environ.setdefault("INFERENCE_THRESHOLD", "0.11")
     else:
         onnx_path = local_dir / "dummy_vtt_detector.onnx"
         if not onnx_path.exists():
@@ -61,6 +80,7 @@ def configure_local_dev_env(host: str, port: int) -> tuple[Path, bool]:
         os.environ["ONNX_MODEL_PATH"] = str(onnx_path)
         os.environ.setdefault("MODEL_VERSION", "vtt-v1-local-dummy")
         os.environ.setdefault("ONNX_MODEL_SHA256", "")
+        os.environ.setdefault("INFERENCE_FACE_DETECTOR", "haar")
 
     return onnx_path, generated_dummy
 

@@ -1,0 +1,10 @@
+{
+  "protocol_version": "evaluation_protocol_v1",
+  "release_id": "baseline-v3-ffpp-celebdf",
+  "onnx_sha256": "41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5",
+  "checkpoint_sha256": "a08542c4c8aa8a673daccf4bf9b5b8ba92955778e61b137977cca0958a0c8eff",
+  "threshold_f1": 0.64,
+  "threshold_recall_target": 0.829718,
+  "executed_at_utc": "2026-12-29T09:56:25.684644+00:00",
+  "rerun_override_used": false
+}

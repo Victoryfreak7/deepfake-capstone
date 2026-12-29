@@ -108,6 +108,46 @@ def test_clip_aggregation_and_val_comparison() -> None:
     assert val_eval["top_k_mean"]["roc_auc"] == 1.0
 
 
+def test_engine_supports_single_stream_baseline_onnx(tmp_path: Path) -> None:
+    import onnx
+    from onnx import TensorProto, helper
+
+    # Build a minimal pure-Python single-stream ONNX: appearance [B, T, C, H, W] -> (video_probs [B], frame_logits [B, T])
+    x = helper.make_tensor_value_info("appearance", TensorProto.FLOAT, ["batch", 16, 3, 64, 64])
+    video_probs = helper.make_tensor_value_info("video_probs", TensorProto.FLOAT, ["batch"])
+    frame_logits = helper.make_tensor_value_info("frame_logits", TensorProto.FLOAT, ["batch", 16])
+    axes_chw = helper.make_tensor("axes_chw", TensorProto.INT64, [3], [2, 3, 4])
+    n_mean = helper.make_node("ReduceMean", ["appearance", "axes_chw"], ["frame_logits"], keepdims=0)
+    n_sig = helper.make_node("Sigmoid", ["frame_logits"], ["frame_probs"])
+    axis_t = helper.make_tensor("axis_t", TensorProto.INT64, [1], [1])
+    n_vprob = helper.make_node("ReduceMean", ["frame_probs", "axis_t"], ["video_probs"], keepdims=0)
+    graph = helper.make_graph([n_mean, n_sig, n_vprob], "tiny_baseline", [x], [video_probs, frame_logits], [axes_chw, axis_t])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)])
+    model.ir_version = 9
+    onnx_path = tmp_path / "tiny_baseline.onnx"
+    onnx.save(model, str(onnx_path))
+
+    face_vid = tmp_path / "with_face_base.mp4"
+    _write_video(face_vid, num_frames=24)
+    engine = ONNXDeepfakeEngine(
+        onnx_path,
+        model_version="baseline-test",
+        num_frames=16,
+        stride=8,
+        image_size=64,
+        threshold=0.64,
+        detector=_StubFaceDetector(),
+    )
+    assert engine.is_single_stream is True
+    res = engine.predict_video(face_vid, batch_size=2)
+    assert res["status"] == "ok"
+    assert res["stream_scores"]["motion"] is None
+    assert res["stream_scores"]["appearance"] == res["probability"]
+    assert res["metadata"]["schema"] == "single_stream_baseline"
+    assert len(res["segments"]) >= 2
+    assert "motion_score" not in res["segments"][0]
+
+
 def test_engine_imports_without_training_dependencies() -> None:
     code = (
         "import sys; "

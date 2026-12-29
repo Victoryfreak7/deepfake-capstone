@@ -1,6 +1,31 @@
-# Model Card: Dual-Stream Vision-Temporal Transformer (VTT) Deepfake Detector
+# Model Card: Deepfake Screening Detector (`baseline-v3-ffpp-celebdf` & Ablations)
 
-Every numeric metric in this model card is populated exclusively from JSON artifacts inside `ml/results/` and `ml/results_v2/`.
+Every numeric metric in this model card is populated exclusively from saved evaluation JSON artifacts inside `ml/results_protocol_v1/` (promoted Protocol v1 study), `ml/results/` (v1 DFDC Haar development evidence), and `ml/results_v2/` (v2 DFDC YuNet development evidence).
+
+## 0. Promoted Release: Protocol v1 (`ml/results_protocol_v1/`)
+- **Release ID:** `baseline-v3-ffpp-celebdf` (`efficientnet_b0_frame_avg`, `YuNet`, FP32 ONNX, `top_k_mean(0.25)`, `stride=8`, `seed=42`, commit `a4c5997`)
+- **Artifact SHA-256:** ONNX `41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5` | Checkpoint `a08542c4c8aa8a673daccf4bf9b5b8ba92955778e61b137977cca0958a0c8eff` | YuNet `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`
+- **Training set:** FaceForensics++ official `train.json` (`c23`, `3,600` videos: `720` real, `2,880` fake; `label_smoothing=0.05`, `strong_webcam_aug=true`, `balance_train_sampler=true`). Naive random splitting on the combined manifest would have leaked `5,263 / 5,518` videos (`530` source groups).
+- **License restriction:** FaceForensics++ and Celeb-DF v2 are for **non-commercial academic research only**.
+
+### FF++ Model Selection (Single-Clip, `val=700`, `test=700`, `0` `no_face`)
+- **`YuNet + EfficientNet-B0` (promoted):** val ROC-AUC `0.9900`, val F1 `0.9812`, val spec `0.9357`, val ECE `0.0491` (`thr=0.31`); FF++ test ROC-AUC `0.9844`, test F1 `0.9706`, test spec `0.8714`, test ECE `0.0425`.
+- **`DualStreamVTT` (`mode=fused`, ablation appendix only):** val ROC-AUC `0.9554`, val F1 `0.9205`, val spec `0.9286`, val ECE `0.1774` (`thr=0.10`); FF++ test ROC-AUC `0.9332`, test F1 `0.9044`, test spec `0.9071`, test ECE `0.1808`.
+
+### Full System-Level Evaluation: FF++ Validation vs Untouched Celeb-DF v2 (`protocol_v1_aggregate.json`)
+- **Thresholds (val-only):** `threshold_f1 = 0.64` | `threshold_recall_95 = 0.829718`
+- **Scoring parity:** Executed on Kaggle `T4` via `baseline_efficientnet_b0.pt` FP32 CUDA parity-verified against `baseline_v3_ffpp.onnx` (`max_abs_diff = 3.457e-06` FF++ val, `1.013e-05` Celeb-DF v2).
+
+| Metric | FF++ Validation (`700/700`) | Celeb-DF v2 Untouched Once (`518/518`) | Delta (Ext − Val) |
+|---|---:|---:|---:|
+| Coverage / `no_face` Rate | `1.0000 / 0.0000` | `1.0000 / 0.0000` | — |
+| ROC-AUC (95% CI, 2,000 resamples) | `0.9896 [0.9826, 0.9953]` | `0.7539 [0.7124, 0.7949]` | `-0.2357` |
+| PR-AUC (95% CI, 2,000 resamples) | `0.9975 [0.9957, 0.9989]` | `0.8585 [0.8313, 0.8843]` | `-0.1389` |
+| F1 @ val-F1 thr (`0.64`) | `0.9794` (`[[130, 10], [13, 547]]`) | `0.7861` (`[[98, 80], [68, 272]]`) | `-0.1933` |
+| FPR @ val ≥95% recall thr (`0.829718`) | `0.0214` (rec `0.9500`, `[[137, 3], [28, 532]]`) | `0.2640` (rec `0.6059`, `[[131, 47], [134, 206]]`) | `+0.2426` |
+
+- **Per-manipulation ROC-AUC:** `FaceSwap` `0.9983`, `Deepfakes` `0.9954`, `Face2Face` `0.9921`, `NeuralTextures` `0.9724`, unseen `Celeb-synthesis` `0.7539`.
+- **ONNX Benchmark (`Linux x86_64`, `ml/results_protocol_v1/onnx_benchmark.json`):** FP32 `15.2935 MB` (`prob_diff = 3.03e-5`, `logit_diff = 1.85e-4`, `atol = 0.00025`, passed); 15s batch `p50 = 643.00 ms` / `p95 = 687.09 ms` (5s `p95 = 317.14 ms`). INT8 `4.1908 MB` ran ~12× slower (`15s p95 = 8105.95 ms`), so FP32 is deployed.
 
 ## 1. Intended Use
 - **Task:** Binary statistical screening of short facial video clips (`.mp4`, `.mov`, `.webm`, <= 60s) into `likely_manipulated`, `uncertain`, `likely_authentic`, or `no_face`.
@@ -25,8 +50,8 @@ Every numeric metric in this model card is populated exclusively from JSON artif
 | `fused` | 0.8594 ± 0.0375 | 0.9220 ± 0.0085 | 0.9841 ± 0.0112 |
 - **Fusion vs Appearance-Only Delta AUC:** `-0.02862811791383224`
 
-## 5. Cross-Dataset Generalization (`ml/results/cross_dataset.json`)
-- **Status:** Pending FaceForensics++ & Celeb-DF v2 evaluation (`ml/results/cross_dataset.json` not yet generated).
+## 5. Cross-Dataset Generalization (`ml/results_protocol_v1/protocol_v1_aggregate.json`)
+- **Completed under frozen Protocol v1** — see Section 0 (`0.9896` FF++ val → `0.7539` untouched Celeb-DF v2, `Δ ROC-AUC = -0.2357`, `celebdf_eval.lock.json` recorded).
 
 ## 6. Robustness & Evasion (`ml/results/robustness.json`)
 
@@ -67,8 +92,8 @@ Every numeric metric in this model card is populated exclusively from JSON artif
 
 ## 10. Real-World Out-of-Distribution Finding
 - **Diagnostic clip:** Self-recorded MacBook `.mov` webcam clip (`16/16` faces detected cleanly by both Haar and YuNet).
-- **Measured fake probability scores:** `0.9924` (`v1` VTT `fused` seed=999, Haar), `0.8566` (`v1` EfficientNet-B0 baseline, Haar), `0.4665` (`v2` EfficientNet-B0 baseline, YuNet — inside `uncertain` band `[0.35, 0.65]` at `0.50` default threshold, though above the DFDC `0.21` validation threshold), `0.9913` (`v2` VTT `appearance_only`, YuNet), and `0.7534` (`v2` VTT `fused`, YuNet).
-- **Root cause & scale-up path:** The DFDC `train_sample_videos` split contains only **48 real training videos** (vs. 233 fake), causing severe real-class domain shift on unseen camera sensors and room lighting. `configs/scaleup_kaggle.yaml` targets 500–1,000+ diverse real videos with YuNet face detection, `label_smoothing: 0.05`, and `strong_webcam_aug: true`.
+- **Measured fake probability scores:** `0.9924` (`v1` VTT `fused` seed=999, Haar), `0.8566` (`v1` EfficientNet-B0 baseline, Haar), `0.4665` (`v2` EfficientNet-B0 baseline, YuNet), `0.9913` (`v2` VTT `appearance_only`, YuNet), `0.7534` (`v2` VTT `fused`, YuNet), **`0.6262` (`mean 0.3114`)** (`v3` promoted FF++ `baseline-v3-ffpp-celebdf`, YuNet — `32/32` clips, below frozen thresholds `0.64` / `0.829718`, inside `uncertain` band `[0.35, 0.65]`), and **`0.4380` (`mean 0.1157`, `mot 0.1840`)** (`v3` FF++ VTT `fused` ablation, YuNet).
+- **Takeaway:** Moving from `48` real DFDC videos to `720` real FF++ videos markedly lowered real-clip mean probability (`0.3114` baseline, `0.1157` VTT), though `top_k_mean(0.25)` remains sensitive to outlier clips (`max 0.9243`). A single clip is not a benchmark; use `scripts/eval_authentic_cohort.py` across 50–100 consented clips for cohort-level FP/abstention rates.
 
 ## 11. Limitations & Uses This Model Must NOT Be Trusted For
 - **Not forensic or legal proof:** Scores reflect statistical patterns learned from finite datasets and must never be used as sole evidence in court, employment, disciplinary, law-enforcement, or journalistic verification decisions.

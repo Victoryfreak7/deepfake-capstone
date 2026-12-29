@@ -218,6 +218,77 @@ export interface OnnxBenchmarkReport {
   [key: string]: unknown;
 }
 
+export interface BootstrapCI {
+  point: number;
+  low: number;
+  high: number;
+  n_resamples: number;
+  ci: number;
+}
+
+export interface SystemMetricsWithFpr extends ClassificationMetrics {
+  pr_auc: number;
+  fpr: number;
+}
+
+export interface ManipulationStats {
+  total_fake_videos: number;
+  scored_fake_videos: number;
+  no_face_fake_videos: number;
+  roc_auc: number | null;
+  pr_auc: number | null;
+  recall_at_f1_thr: number | null;
+  recall_at_target_thr: number | null;
+}
+
+export interface ProtocolV1Summary {
+  metrics_scope: string;
+  total_videos: number;
+  scored_videos: number;
+  no_face_count: number;
+  decode_error_count: number;
+  coverage_rate: number;
+  no_face_rate: number;
+  target_recall: number;
+  threshold_f1: number;
+  threshold_recall_target: number;
+  metrics_at_f1_threshold: SystemMetricsWithFpr;
+  metrics_at_recall_target: SystemMetricsWithFpr;
+  bootstrap_95_ci_at_f1_threshold: Record<string, BootstrapCI>;
+  bootstrap_95_ci_at_recall_target: Record<string, BootstrapCI>;
+  per_manipulation_type: Record<string, ManipulationStats>;
+}
+
+export interface ProtocolV1ReleaseManifest {
+  protocol_version: string;
+  release_id: string;
+  frozen_at_utc: string;
+  git_commit: string;
+  onnx_filename: string;
+  onnx_sha256: string;
+  checkpoint_sha256: string;
+  yunet_sha256?: string | null;
+  selection_metric: string;
+  target_recall: number;
+  threshold_f1: number;
+  threshold_recall_target: number;
+  ffpp_val_coverage_rate: number;
+  ffpp_val_roc_auc: number;
+}
+
+export interface ProtocolV1Benchmarks {
+  release_manifest: ProtocolV1ReleaseManifest | null;
+  aggregate: {
+    protocol_version: string;
+    release_manifest: ProtocolV1ReleaseManifest;
+    ffpp_validation: ProtocolV1Summary;
+    celebdf_external_once: ProtocolV1Summary;
+  } | null;
+  onnx_benchmark: OnnxBenchmarkReport | null;
+  ffpp_val_summary: ProtocolV1Summary | null;
+  celebdf_eval_lock: Record<string, unknown> | null;
+}
+
 export interface OODWebcamCheck {
   faces_detected: string;
   detectors_tested: string[];
@@ -227,11 +298,16 @@ export interface OODWebcamCheck {
     v2_baseline_yunet: number;
     v2_appearance_only_yunet: number;
     v2_fused_yunet: number;
+    v3_baseline_ffpp_yunet_top_k?: number | null;
+    v3_baseline_ffpp_yunet_mean?: number | null;
+    v3_vtt_fused_ffpp_yunet_top_k?: number | null;
+    v3_vtt_fused_ffpp_yunet_mean?: number | null;
   };
   note: string;
 }
 
 export interface BenchmarksResponse {
+  protocol_v1: ProtocolV1Benchmarks;
   v1: {
     baseline: RunBenchmarkResult | null;
     ablation: AblationReport | null;

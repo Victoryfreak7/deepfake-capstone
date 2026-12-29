@@ -1,0 +1,20 @@
+{
+  "protocol_version": "evaluation_protocol_v1",
+  "release_id": "baseline-v3-ffpp-celebdf",
+  "frozen_at_utc": "2026-12-29T08:46:59.934704+00:00",
+  "git_commit": "a4c5997db9a2f55f0226e7793fde9c736c867e92",
+  "config_filename": "protocol_v1_run.yaml",
+  "config_sha256": "3c2afe07113df832b8056a844722b657f00faeedbd79f217497a8608df5e4d0d",
+  "checkpoint_filename": "baseline_efficientnet_b0.pt",
+  "checkpoint_sha256": "a08542c4c8aa8a673daccf4bf9b5b8ba92955778e61b137977cca0958a0c8eff",
+  "onnx_filename": "baseline_v3_ffpp.onnx",
+  "onnx_sha256": "41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5",
+  "yunet_filename": "face_detection_yunet_2023mar.onnx",
+  "yunet_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+  "selection_metric": "ffpp_val_roc_auc",
+  "target_recall": 0.95,
+  "threshold_f1": 0.64,
+  "threshold_recall_target": 0.829718,
+  "ffpp_val_coverage_rate": 1.0,
+  "ffpp_val_roc_auc": 0.9895663265306123
+}

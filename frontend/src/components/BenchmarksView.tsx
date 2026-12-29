@@ -284,10 +284,14 @@ export default function BenchmarksView() {
 
   if (!data) return null;
 
-  const { v1, v2, ood_webcam_check: ood } = data;
+  const { protocol_v1: p1, v1, v2, ood_webcam_check: ood } = data;
   const ablationModes = v1.ablation
     ? Object.entries(v1.ablation.summary)
     : [];
+  const p1Agg = p1?.aggregate ?? null;
+  const p1Val = p1Agg?.ffpp_validation ?? null;
+  const p1Ext = p1Agg?.celebdf_external_once ?? null;
+  const p1Man = p1?.release_manifest ?? p1Agg?.release_manifest ?? null;
 
   return (
     <div className="space-y-6">
@@ -312,37 +316,199 @@ export default function BenchmarksView() {
         </button>
       </header>
 
-      {/* Cross-dataset pending banner */}
-      {v1.cross_dataset === null ? (
+      {/* Protocol v1 Cross-Dataset Headline Result */}
+      {p1Val && p1Ext && p1Man ? (
         <section
-          aria-label="Cross-dataset generalization status"
-          className="rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-5 py-4"
+          aria-label="Protocol v1 cross-dataset evaluation"
+          className="rounded-xl border border-[#b8a9f5]/30 bg-[#18181b] p-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-mono text-[10px] tracking-[0.16em] text-amber-300 uppercase">
-              Cross-Dataset Generalization · Pending External Access
-            </p>
-            <span className="rounded border border-amber-400/25 bg-amber-400/12 px-2 py-0.5 font-mono text-[10px] text-amber-200 uppercase">
-              Pending
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
+                Protocol v1 · Primary Cross-Dataset Study (Untouched Once)
+              </p>
+              <h3 className="font-display mt-0.5 text-2xl text-zinc-100">
+                FaceForensics++ Validation &rarr; Celeb-DF v2
+              </h3>
+              <p className="mt-1 text-xs text-zinc-400">
+                Release <span className="font-mono text-zinc-200">{p1Man.release_id}</span> ·
+                commit <span className="font-mono text-zinc-300">{p1Man.git_commit.slice(0, 7)}</span>{" "}
+                · val-F1 thr <span className="font-mono text-zinc-200">{p1Man.threshold_f1}</span> ·
+                val &ge;95% recall thr{" "}
+                <span className="font-mono text-zinc-200">
+                  {p1Man.threshold_recall_target.toFixed(4)}
+                </span>{" "}
+                · metrics conditional on scored videos.
+              </p>
+            </div>
+            <span className="rounded border border-emerald-400/25 bg-emerald-400/12 px-2.5 py-1 font-mono text-[10px] tracking-wider text-emerald-200 uppercase">
+              100% Face Coverage
             </span>
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
-            Zero-shot FaceForensics++ &rarr; Celeb-DF v2 transfer evaluation (
-            <span className="font-mono">cross_dataset.json</span>) is not yet available and awaits
-            official dataset access.
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left">
+              <thead>
+                <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+                  <th className="pb-2 pr-4 font-medium">Metric</th>
+                  <th className="pb-2 pr-4 font-medium">FF++ Val ({p1Val.scored_videos})</th>
+                  <th className="pb-2 pr-4 font-medium">
+                    Celeb-DF v2 Once ({p1Ext.scored_videos})
+                  </th>
+                  <th className="pb-2 font-medium">Delta (Ext &minus; Val)</th>
+                </tr>
+              </thead>
+              <tbody className="font-mono text-xs tabular-nums">
+                <tr className="border-t border-white/[0.06]">
+                  <td className="py-2.5 pr-4 font-sans text-zinc-200">Coverage / no_face</td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmt(p1Val.coverage_rate)} / {fmt(p1Val.no_face_rate)}
+                  </td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmt(p1Ext.coverage_rate)} / {fmt(p1Ext.no_face_rate)}
+                  </td>
+                  <td className="py-2.5 text-zinc-500">—</td>
+                </tr>
+                <tr className="border-t border-white/[0.06]">
+                  <td className="py-2.5 pr-4 font-sans font-medium text-zinc-100">
+                    ROC-AUC (95% CI)
+                  </td>
+                  <td className="py-2.5 pr-4 text-emerald-200">
+                    {fmt(p1Val.metrics_at_f1_threshold.roc_auc)} [
+                    {fmt(p1Val.bootstrap_95_ci_at_f1_threshold.roc_auc?.low)},{" "}
+                    {fmt(p1Val.bootstrap_95_ci_at_f1_threshold.roc_auc?.high)}]
+                  </td>
+                  <td className="py-2.5 pr-4 text-amber-200">
+                    {fmt(p1Ext.metrics_at_f1_threshold.roc_auc)} [
+                    {fmt(p1Ext.bootstrap_95_ci_at_f1_threshold.roc_auc?.low)},{" "}
+                    {fmt(p1Ext.bootstrap_95_ci_at_f1_threshold.roc_auc?.high)}]
+                  </td>
+                  <td className="py-2.5 font-semibold text-rose-300">
+                    {(
+                      p1Ext.metrics_at_f1_threshold.roc_auc -
+                      p1Val.metrics_at_f1_threshold.roc_auc
+                    ).toFixed(4)}
+                  </td>
+                </tr>
+                <tr className="border-t border-white/[0.06]">
+                  <td className="py-2.5 pr-4 font-sans text-zinc-200">PR-AUC (95% CI)</td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmt(p1Val.metrics_at_f1_threshold.pr_auc)} [
+                    {fmt(p1Val.bootstrap_95_ci_at_f1_threshold.pr_auc?.low)},{" "}
+                    {fmt(p1Val.bootstrap_95_ci_at_f1_threshold.pr_auc?.high)}]
+                  </td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmt(p1Ext.metrics_at_f1_threshold.pr_auc)} [
+                    {fmt(p1Ext.bootstrap_95_ci_at_f1_threshold.pr_auc?.low)},{" "}
+                    {fmt(p1Ext.bootstrap_95_ci_at_f1_threshold.pr_auc?.high)}]
+                  </td>
+                  <td className="py-2.5 text-rose-300">
+                    {(
+                      p1Ext.metrics_at_f1_threshold.pr_auc -
+                      p1Val.metrics_at_f1_threshold.pr_auc
+                    ).toFixed(4)}
+                  </td>
+                </tr>
+                <tr className="border-t border-white/[0.06]">
+                  <td className="py-2.5 pr-4 font-sans text-zinc-200">F1 @ val-F1 thr</td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmt(p1Val.metrics_at_f1_threshold.f1)}
+                  </td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmt(p1Ext.metrics_at_f1_threshold.f1)}
+                  </td>
+                  <td className="py-2.5 text-rose-300">
+                    {(
+                      p1Ext.metrics_at_f1_threshold.f1 -
+                      p1Val.metrics_at_f1_threshold.f1
+                    ).toFixed(4)}
+                  </td>
+                </tr>
+                <tr className="border-t border-white/[0.06]">
+                  <td className="py-2.5 pr-4 font-sans text-zinc-200">
+                    FPR @ val &ge;95% recall thr
+                  </td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmtPct(p1Val.metrics_at_recall_target.fpr, 2)} (rec{" "}
+                    {fmtPct(p1Val.metrics_at_recall_target.recall, 1)})
+                  </td>
+                  <td className="py-2.5 pr-4 text-amber-200">
+                    {fmtPct(p1Ext.metrics_at_recall_target.fpr, 2)} (rec{" "}
+                    {fmtPct(p1Ext.metrics_at_recall_target.recall, 1)})
+                  </td>
+                  <td className="py-2.5 text-rose-300">
+                    +
+                    {(
+                      (p1Ext.metrics_at_recall_target.fpr -
+                        p1Val.metrics_at_recall_target.fpr) *
+                      100
+                    ).toFixed(2)}
+                    %
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <p className="mb-2 font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+              Per-Manipulation Breakdown (vs All Real Videos in Split)
+            </p>
+            <table className="w-full min-w-[540px] text-left">
+              <thead>
+                <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+                  <th className="pb-1.5 pr-4 font-medium">Split</th>
+                  <th className="pb-1.5 pr-4 font-medium">Manipulation</th>
+                  <th className="pb-1.5 pr-4 font-medium">Scored</th>
+                  <th className="pb-1.5 pr-4 font-medium">ROC-AUC</th>
+                  <th className="pb-1.5 pr-4 font-medium">PR-AUC</th>
+                  <th className="pb-1.5 font-medium">Recall @ val-F1 thr</th>
+                </tr>
+              </thead>
+              <tbody className="font-mono text-xs tabular-nums">
+                {Object.entries(p1Val.per_manipulation_type).map(([m, st]) => (
+                  <tr key={`val-${m}`} className="border-t border-white/[0.06]">
+                    <td className="py-2 pr-4 text-zinc-400">FF++ val</td>
+                    <td className="py-2 pr-4 text-zinc-100">{m}</td>
+                    <td className="py-2 pr-4 text-zinc-300">
+                      {st.scored_fake_videos}/{st.total_fake_videos}
+                    </td>
+                    <td className="py-2 pr-4 text-emerald-200">{fmt(st.roc_auc)}</td>
+                    <td className="py-2 pr-4 text-zinc-200">{fmt(st.pr_auc)}</td>
+                    <td className="py-2 text-zinc-200">{fmt(st.recall_at_f1_thr)}</td>
+                  </tr>
+                ))}
+                {Object.entries(p1Ext.per_manipulation_type).map(([m, st]) => (
+                  <tr key={`ext-${m}`} className="border-t border-white/[0.06]">
+                    <td className="py-2 pr-4 text-zinc-400">Celeb-DF v2</td>
+                    <td className="py-2 pr-4 text-amber-200">{m}</td>
+                    <td className="py-2 pr-4 text-zinc-300">
+                      {st.scored_fake_videos}/{st.total_fake_videos}
+                    </td>
+                    <td className="py-2 pr-4 text-amber-200">{fmt(st.roc_auc)}</td>
+                    <td className="py-2 pr-4 text-zinc-200">{fmt(st.pr_auc)}</td>
+                    <td className="py-2 text-zinc-200">{fmt(st.recall_at_f1_thr)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-zinc-400">
+            The FF++ validation &rarr; unseen Celeb-DF v2 shift is the primary generalization
+            result. Training &amp; evaluation used academic/non-commercial research datasets.
           </p>
         </section>
       ) : (
         <section
-          aria-label="Cross-dataset generalization results"
-          className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5"
+          aria-label="Cross-dataset generalization status"
+          className="rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-5 py-4"
         >
-          <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
-            Cross-Dataset Generalization
+          <p className="font-mono text-[10px] tracking-[0.16em] text-amber-300 uppercase">
+            Protocol v1 Cross-Dataset Evaluation · Pending Artifact
           </p>
-          <pre className="mt-2 overflow-x-auto rounded-lg bg-[#141416] p-3 font-mono text-xs text-zinc-300">
-            {JSON.stringify(v1.cross_dataset, null, 2)}
-          </pre>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+            No <span className="font-mono">protocol_v1_aggregate.json</span> artifact loaded yet.
+          </p>
         </section>
       )}
 
@@ -616,13 +782,52 @@ export default function BenchmarksView() {
                 </td>
                 <td className="py-2.5 text-zinc-400">False positive driven by narrow 48-real-video split</td>
               </tr>
+              {typeof ood.scores.v3_baseline_ffpp_yunet_top_k === "number" && (
+                <tr className="border-t border-white/[0.06] bg-[#b8a9f5]/[0.05]">
+                  <td className="py-2.5 pr-4 font-medium text-zinc-100">
+                    v3 Baseline EfficientNet-B0 (FF++ c23)
+                  </td>
+                  <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-300">yunet</td>
+                  <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-emerald-200">
+                    {fmtPct(ood.scores.v3_baseline_ffpp_yunet_top_k, 2)}{" "}
+                    <span className="text-[11px] font-normal text-zinc-400">
+                      (mean {fmtPct(ood.scores.v3_baseline_ffpp_yunet_mean, 2)})
+                    </span>
+                  </td>
+                  <td className="py-2.5 text-zinc-300">
+                    Below both frozen FF++ val thresholds (0.64 / 0.83); uncertain band
+                  </td>
+                </tr>
+              )}
+              {typeof ood.scores.v3_vtt_fused_ffpp_yunet_top_k === "number" && (
+                <tr className="border-t border-white/[0.06]">
+                  <td className="py-2.5 pr-4 font-medium text-zinc-200">
+                    v3 VTT Fused (FF++ c23 ablation)
+                  </td>
+                  <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">yunet</td>
+                  <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-amber-200">
+                    {fmtPct(ood.scores.v3_vtt_fused_ffpp_yunet_top_k, 2)}{" "}
+                    <span className="text-[11px] font-normal text-zinc-400">
+                      (mean {fmtPct(ood.scores.v3_vtt_fused_ffpp_yunet_mean, 2)})
+                    </span>
+                  </td>
+                  <td className="py-2.5 text-zinc-400">
+                    Sharply lower vs v1 (99.2%), though FF++ val thr was 0.10
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </section>
 
       {/* ONNX deployment benchmarks */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-3">
+        <OnnxSectionCard
+          title="v3 Promoted ONNX FP32 vs. INT8"
+          subtitle="v3 FF++ Runtime (Linux x86_64)"
+          report={p1?.onnx_benchmark ?? null}
+        />
         <OnnxSectionCard
           title="v1 ONNX FP32 vs. INT8"
           subtitle="v1 Inference Runtime"

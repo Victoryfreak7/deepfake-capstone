@@ -38,13 +38,13 @@ class Settings(BaseSettings):
 
     # Runtime model-release package. GET /v1/model-release publishes the
     # effective, path-safe configuration used by the worker.
-    model_release_id: str = "vtt-v1-dfdc-haar-fp32"
-    model_version: str = "vtt-v1-dfdc-fp32"
-    model_architecture: str = "dual_stream_vtt"
-    model_benchmark_dataset: str = "DFDC train_sample_videos (400-video subset)"
-    model_benchmark_result: str = "ml/results/vtt_fused_seed999.json"
-    onnx_model_path: str = "artifacts/vtt_detector.onnx"
-    onnx_model_sha256: str = "8b66ab7ab841f769fffe9620bf0fef7a9c65f80b584246f3cdd6fb82e860fae3"
+    model_release_id: str = "baseline-v3-ffpp-celebdf"
+    model_version: str = "baseline-v3-ffpp-yunet-fp32"
+    model_architecture: str = "efficientnet_b0_frame_avg"
+    model_benchmark_dataset: str = "FaceForensics++ c23 (val) / Celeb-DF v2 (untouched once)"
+    model_benchmark_result: str = "ml/results_protocol_v1/protocol_v1_aggregate.json"
+    onnx_model_path: str = "artifacts/baseline_v3_ffpp.onnx"
+    onnx_model_sha256: str = "41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5"
 
     inference_num_frames: int = 16
     inference_clip_stride: int = 8
@@ -52,14 +52,14 @@ class Settings(BaseSettings):
     inference_face_margin: float = 0.15
     inference_min_detected_frames: int = 1
     inference_min_face_size: int = 40
-    inference_face_detector: str = "haar"
+    inference_face_detector: str = "yunet"
     inference_yunet_model_path: str = "/app/models/models/face_detection_yunet_2023mar.onnx"
     inference_yunet_model_sha256: str = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
     inference_face_score_threshold: float = 0.6
     inference_clip_aggregation: str = "top_k_mean"
     inference_top_k_fraction: float = 0.25
-    # vtt_fused_seed999's validation-selected, uncalibrated threshold.
-    inference_threshold: float = 0.11
+    # baseline-v3-ffpp-celebdf validation-selected F1-optimal threshold (FF++ val).
+    inference_threshold: float = 0.64
     inference_temperature: float = 1.0
     inference_uncertain_low: float = 0.35
     inference_uncertain_high: float = 0.65

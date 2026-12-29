@@ -1,0 +1,57 @@
+{
+  "model": "efficientnet_b0_frame_avg",
+  "backbone": "efficientnet_b0",
+  "seed": 42,
+  "checkpoint_path": "ml/results_protocol_v1/checkpoints/baseline_efficientnet_b0.pt",
+  "onnx_path": "artifacts/baseline_v3_ffpp.onnx",
+  "fp32_size_mb": 15.2935,
+  "parity_max_abs_diff": 0.0001846030354499817,
+  "prob_parity_max_abs_diff": 3.0338764190673828e-05,
+  "logit_parity_max_abs_diff": 0.0001846030354499817,
+  "parity_atol": 0.00025,
+  "parity_passed": true,
+  "int8_path": "artifacts/baseline_v3_ffpp.int8.onnx",
+  "int8_size_mb": 4.1908,
+  "hardware": "Linux x86_64 (x86_64)",
+  "fp32_benchmark": {
+    "hardware": "Linux x86_64 (x86_64)",
+    "peak_rss_mb": 3687.3,
+    "profiles": {
+      "5s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 2,
+        "p50_ms": 303.82,
+        "p95_ms": 317.14,
+        "mean_ms": 305.07
+      },
+      "15s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 4,
+        "p50_ms": 643.0,
+        "p95_ms": 687.09,
+        "mean_ms": 648.6
+      }
+    }
+  },
+  "int8_benchmark": {
+    "hardware": "Linux x86_64 (x86_64)",
+    "peak_rss_mb": 3687.3,
+    "profiles": {
+      "5s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 2,
+        "p50_ms": 3884.01,
+        "p95_ms": 4055.67,
+        "mean_ms": 3897.81
+      },
+      "15s_clip_batch": {
+        "runs": 50,
+        "batch_clips": 4,
+        "p50_ms": 7869.05,
+        "p95_ms": 8105.95,
+        "mean_ms": 7901.75
+      }
+    }
+  },
+  "auc_comparison": null
+}

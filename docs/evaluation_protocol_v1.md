@@ -1,8 +1,9 @@
 # Evaluation Protocol v1 (Frozen Before Training)
 
-> **Status:** **Frozen draft — awaiting authorized FaceForensics++ and Celeb-DF v2 dataset access.**  
-> **Base Git Commit:** `da12c4f`  
+> **Status:** **Completed & locked (`2026-12-29`).** Promoted primary model: **`baseline-v3-ffpp-celebdf`**.  
+> **Base Git Commit:** `a4c5997db9a2f55f0226e7793fde9c736c867e92`  
 > **Frozen Config Template:** `configs/protocol_v1_ffpp_celebdf.yaml`  
+> **Single-Shot Lock:** `ml/results_protocol_v1/celebdf_eval.lock.json` (`rerun_override_used: false`)  
 > **Do NOT inspect Celeb-DF scores while choosing architectures, augmentations, epochs, calibration, or thresholds.**
 
 ---
@@ -16,10 +17,10 @@
 | **Untouched final external test** | Celeb-DF v2 (`List_of_testing_videos.txt`) | Evaluated **exactly once** after `model_release_id`, config SHA-256, checkpoint SHA-256, ONNX SHA-256, YuNet SHA-256, and thresholds are frozen. |
 | **Secondary real-world sanity check** | `50–100` consented authentic real-world clips (diverse webcam/phone, lighting, compression, motion, glasses, backgrounds) | Reports false-positive, `uncertain`, and `no_face`/abstention rates **only**. Does **not** replace a labeled benchmark. |
 
-### Dataset Versions & Licenses *(fill verbatim upon authorized download)*
-- **FaceForensics++:** version / compression (`c23` or `c40`) = `PENDING`; license terms verified = `PENDING` (official academic request form; no redistribution of raw clips).
-- **Celeb-DF v2:** test list SHA-256 = `PENDING`; sample count = `PENDING` (official `List_of_testing_videos.txt`); license terms verified = `PENDING` (no redistribution of raw clips).
-- **Consented Authentic Cohort:** clip count = `PENDING` (`50–100` target); written participant/owner consent retained privately outside Git.
+### Dataset Versions & Licenses *(recorded upon execution)*
+- **FaceForensics++:** `c23` (`original`, `Deepfakes`, `Face2Face`, `FaceSwap`, `NeuralTextures`; official `train.json`=`3,600`, `val.json`=`700`, `test.json`=`700`, total `5,000` videos); academic / non-commercial Terms of Use accepted by project author; raw videos kept private outside Git.
+- **Celeb-DF v2:** official `List_of_testing_videos.txt` (`518` test videos: `178` real, `340` synthesis; raw-to-canonical verified `{'1': 0, '0': 1}`); non-commercial Terms of Use accepted by project author; raw videos kept private outside Git.
+- **Consented Authentic Cohort:** `PENDING` (`50–100` real-world clips target via `scripts/eval_authentic_cohort.py`; single MacBook `.mov` diagnostic only so far).
 
 ---
 
@@ -78,8 +79,8 @@ Reported side-by-side in one table (`ml/results_protocol_v1/protocol_v1_report.m
 
 ---
 
-## 6. Promotion Rule
+## 6. Promotion Rule & Outcome
 
 - Deploy the primary baseline as **`baseline-v3-ffpp-celebdf`** if it matches or beats VTT on FF++ validation, OR if the two models' 95% bootstrap CIs overlap.
 - Promote `DualStreamVTT` **only** if it clearly beats the baseline on FF++ validation with non-overlapping 95% bootstrap CIs (otherwise retain VTT in the ablation appendix and do not ship it).
-- Do **not** update the live runtime release contract (`vtt-v1-dfdc-haar-fp32` in `docker-compose.yml` / `.env.example`) until final Protocol v1 artifacts are produced and verified.
+- **Outcome (`2026-12-29`):** Primary baseline beat VTT (`0.9900` vs `0.9554` FF++ val ROC-AUC; ECE `0.0491` vs `0.1774`). **`baseline-v3-ffpp-celebdf`** is promoted in runtime config (`ONNX SHA-256 = 41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5`, `YuNet`, `threshold = 0.64`); VTT remains in the ablation appendix only. See `ml/results_protocol_v1/protocol_v1_report.md` for full FF++ val (`0.9896`) vs untouched Celeb-DF v2 (`0.7539`, `Δ = -0.2357`) metrics.

@@ -12,20 +12,23 @@ from backend.app.worker.tasks import _get_engine
 
 def test_model_release_endpoint_exposes_effective_path_safe_runtime_config(test_env) -> None:
     client, _Session, _storage, _enqueued, settings = test_env
-    settings.onnx_model_path = "artifacts/vtt_detector.onnx"
+    settings.onnx_model_path = "artifacts/baseline_v3_ffpp.onnx"
     settings.onnx_model_sha256 = ""
+    settings.inference_yunet_model_path = "artifacts/models/face_detection_yunet_2023mar.onnx"
+    settings.inference_yunet_model_sha256 = ""
 
     response = client.get("/v1/model-release")
     assert response.status_code == 200
     release = response.json()
 
-    assert release["release_id"] == "vtt-v1-dfdc-haar-fp32"
-    assert release["model"]["artifact"]["filename"] == "vtt_detector.onnx"
+    assert release["release_id"] == "baseline-v3-ffpp-celebdf"
+    assert release["model"]["artifact"]["filename"] == "baseline_v3_ffpp.onnx"
     assert "path" not in release["model"]["artifact"]
-    assert release["preprocessing"]["face_detector"]["name"] == "haar"
+    assert release["preprocessing"]["face_detector"]["name"] == "yunet"
+    assert release["preprocessing"]["face_detector"]["artifact"]["filename"] == "face_detection_yunet_2023mar.onnx"
     assert release["aggregation"] == {"method": "top_k_mean", "top_k_fraction": 0.25}
-    assert release["decision_policy"]["threshold"] == 0.11
-    assert release["benchmark"]["result_artifact"] == "ml/results/vtt_fused_seed999.json"
+    assert release["decision_policy"]["threshold"] == 0.64
+    assert release["benchmark"]["result_artifact"] == "ml/results_protocol_v1/protocol_v1_aggregate.json"
 
 
 def test_worker_engine_uses_runtime_release_preprocessing_and_decision_values(tmp_path) -> None:

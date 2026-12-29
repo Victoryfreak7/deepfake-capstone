@@ -45,11 +45,12 @@ export default function AboutLimitsView() {
               when no analyzable face is detected.
             </li>
             <li>
-              <span className="font-mono text-zinc-400">02 · Model Release:</span> The current
-              deployed release scores frame appearance and temporal residual motion (
-              <span className="font-mono">|F_t − F_(t−1)|</span>) via ONNX Runtime CPU workers.
-              Its model hash, preprocessing, threshold, and aggregation policy are published for
-              reproducibility.
+              <span className="font-mono text-zinc-400">02 · Model Release:</span> The promoted{" "}
+              <span className="font-mono">baseline-v3-ffpp-celebdf</span> release runs{" "}
+              <strong>YuNet + EfficientNet-B0</strong> (frame-average FP32 ONNX) via CPU workers.
+              Its SHA-256 hash, detector, threshold (<span className="font-mono">0.64</span>), and
+              aggregation policy are published at{" "}
+              <span className="font-mono">/v1/model-release</span>.
             </li>
             <li>
               <span className="font-mono text-zinc-400">03 · Grounded Explainer:</span> Summarizes
@@ -70,20 +71,21 @@ export default function AboutLimitsView() {
             Training Data Caveat
           </p>
           <h3 className="font-display mt-1 text-xl text-zinc-100">
-            48-Real-Video Domain Shift Limit
+            Cross-Dataset &amp; Research License Limits
           </h3>
           <p className="mt-3 text-xs leading-relaxed text-zinc-300">
-            Current published benchmarks were trained on the 400-video DFDC sample split with strict
-            identity/source-video isolation (<span className="font-mono tabular-nums">281</span>{" "}
-            train / <span className="font-mono tabular-nums">59</span> val /{" "}
-            <span className="font-mono tabular-nums">60</span> test). Because only{" "}
-            <strong className="text-zinc-100">48 real videos</strong> appear in that training split,
-            unseen real camera pipelines—such as modern laptop webcams, studio lighting, or skin
-            smoothing—can trigger elevated false-positive probabilities.
+            The promoted model trained strictly on FaceForensics++ (<span className="font-mono">c23</span>,{" "}
+            <span className="font-mono tabular-nums">720</span> real /{" "}
+            <span className="font-mono tabular-nums">2,880</span> fake train videos). While FF++
+            validation reached <strong className="text-zinc-100">0.9896 ROC-AUC</strong>, single-shot
+            transfer to untouched Celeb-DF v2 dropped to{" "}
+            <strong className="text-amber-200">0.7539 ROC-AUC</strong> (−0.2357)—demonstrating
+            real generalization limits on unseen generators.
           </p>
           <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
-            See the <strong className="text-zinc-200">Benchmarks</strong> tab for exact measured
-            out-of-distribution webcam diagnostics and v1 (Haar) vs. v2 (YuNet) metrics.
+            FaceForensics++ and Celeb-DF v2 weights are for{" "}
+            <strong className="text-zinc-200">non-commercial academic research only</strong>; commercial
+            deployment requires replacing the weights with commercially licensed or consented data.
           </p>
         </article>
       </div>
@@ -115,7 +117,7 @@ export default function AboutLimitsView() {
               Cross-Dataset
             </p>
             <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-              FF++ to Celeb-DF v2 zero-shot transfer remains pending external dataset access.
+              FF++ val 0.9896 &rarr; untouched Celeb-DF v2 0.7539 ROC-AUC (&minus;0.2357).
             </p>
           </div>
           <div className="rounded-lg border border-white/[0.06] bg-[#141416] p-3.5">

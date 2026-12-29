@@ -32,12 +32,24 @@ class V2Benchmarks(BaseModel):
     onnx_benchmark: Optional[Dict[str, Any]] = None
 
 
+class ProtocolV1Benchmarks(BaseModel):
+    release_manifest: Optional[Dict[str, Any]] = None
+    aggregate: Optional[Dict[str, Any]] = None
+    onnx_benchmark: Optional[Dict[str, Any]] = None
+    ffpp_val_summary: Optional[Dict[str, Any]] = None
+    celebdf_eval_lock: Optional[Dict[str, Any]] = None
+
+
 class OODWebcamScores(BaseModel):
     v1_fused_seed999_haar: float
     v1_baseline_haar: float
     v2_baseline_yunet: float
     v2_appearance_only_yunet: float
     v2_fused_yunet: float
+    v3_baseline_ffpp_yunet_top_k: Optional[float] = None
+    v3_baseline_ffpp_yunet_mean: Optional[float] = None
+    v3_vtt_fused_ffpp_yunet_top_k: Optional[float] = None
+    v3_vtt_fused_ffpp_yunet_mean: Optional[float] = None
 
 
 class OODWebcamCheck(BaseModel):
@@ -48,6 +60,7 @@ class OODWebcamCheck(BaseModel):
 
 
 class BenchmarksResponse(BaseModel):
+    protocol_v1: ProtocolV1Benchmarks
     v1: V1Benchmarks
     v2: V2Benchmarks
     ood_webcam_check: OODWebcamCheck
@@ -99,7 +112,7 @@ def _load_sanitized_json(path: Path) -> Optional[Dict[str, Any]]:
 
 def _build_ood_webcam_check() -> OODWebcamCheck:
     return OODWebcamCheck(
-        faces_detected="16/16",
+        faces_detected="16/16 (v1/v2) · 32/32 overlapping clips (v3)",
         detectors_tested=["haar", "yunet"],
         scores=OODWebcamScores(
             v1_fused_seed999_haar=0.9924,
@@ -107,17 +120,29 @@ def _build_ood_webcam_check() -> OODWebcamCheck:
             v2_baseline_yunet=0.4665,
             v2_appearance_only_yunet=0.9913,
             v2_fused_yunet=0.7534,
+            v3_baseline_ffpp_yunet_top_k=0.6262,
+            v3_baseline_ffpp_yunet_mean=0.3114,
+            v3_vtt_fused_ffpp_yunet_top_k=0.4380,
+            v3_vtt_fused_ffpp_yunet_mean=0.1157,
         ),
-        note="48 real DFDC training videos; statistical domain-shift test, not benchmark accuracy",
+        note="Single self-recorded real MacBook .mov clip; statistical domain-shift check, not benchmark accuracy",
     )
 
 
 @router.get("/benchmarks", response_model=BenchmarksResponse)
 def get_benchmarks(repo_root: Path = Depends(get_repo_root)) -> BenchmarksResponse:
+    proto_dir = repo_root / "ml" / "results_protocol_v1"
     v1_dir = repo_root / "ml" / "results"
     v2_dir = repo_root / "ml" / "results_v2"
 
     return BenchmarksResponse(
+        protocol_v1=ProtocolV1Benchmarks(
+            release_manifest=_load_sanitized_json(proto_dir / "release_manifest.json"),
+            aggregate=_load_sanitized_json(proto_dir / "protocol_v1_aggregate.json"),
+            onnx_benchmark=_load_sanitized_json(proto_dir / "onnx_benchmark.json"),
+            ffpp_val_summary=_load_sanitized_json(proto_dir / "ffpp_val_summary.json"),
+            celebdf_eval_lock=_load_sanitized_json(proto_dir / "celebdf_eval.lock.json"),
+        ),
         v1=V1Benchmarks(
             baseline=_load_sanitized_json(v1_dir / "baseline.json"),
             ablation=_load_sanitized_json(v1_dir / "ablation.json"),

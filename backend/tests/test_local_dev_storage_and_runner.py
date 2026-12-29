@@ -149,6 +149,7 @@ def test_local_dev_full_upload_background_worker_playback_and_delete(tmp_path: P
         local_api_base_url="http://testserver",
         onnx_model_path=str(onnx_path),
         model_version="vtt-v1-local-dummy",
+        inference_face_detector="haar",
         max_upload_bytes=2 * 1024 * 1024,
     )
 

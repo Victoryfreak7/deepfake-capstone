@@ -26,7 +26,17 @@ def test_get_benchmarks_unauthenticated_real_repo_artifacts(test_env) -> None:
     assert resp.status_code == 200
     data = resp.json()
 
-    assert set(data.keys()) == {"v1", "v2", "ood_webcam_check"}
+    assert set(data.keys()) == {"protocol_v1", "v1", "v2", "ood_webcam_check"}
+    assert set(data["protocol_v1"].keys()) == {
+        "release_manifest",
+        "aggregate",
+        "onnx_benchmark",
+        "ffpp_val_summary",
+        "celebdf_eval_lock",
+    }
+    assert data["protocol_v1"]["release_manifest"]["release_id"] == "baseline-v3-ffpp-celebdf"
+    assert data["protocol_v1"]["aggregate"]["celebdf_external_once"]["scored_videos"] == 518
+    assert data["protocol_v1"]["onnx_benchmark"]["fp32_size_mb"] > 0
     assert set(data["v1"].keys()) == {
         "baseline",
         "ablation",
@@ -43,7 +53,7 @@ def test_get_benchmarks_unauthenticated_real_repo_artifacts(test_env) -> None:
     }
 
     ood = data["ood_webcam_check"]
-    assert ood["faces_detected"] == "16/16"
+    assert ood["faces_detected"] == "16/16 (v1/v2) · 32/32 overlapping clips (v3)"
     assert ood["detectors_tested"] == ["haar", "yunet"]
     assert ood["scores"] == {
         "v1_fused_seed999_haar": 0.9924,
@@ -51,8 +61,12 @@ def test_get_benchmarks_unauthenticated_real_repo_artifacts(test_env) -> None:
         "v2_baseline_yunet": 0.4665,
         "v2_appearance_only_yunet": 0.9913,
         "v2_fused_yunet": 0.7534,
+        "v3_baseline_ffpp_yunet_top_k": 0.6262,
+        "v3_baseline_ffpp_yunet_mean": 0.3114,
+        "v3_vtt_fused_ffpp_yunet_top_k": 0.4380,
+        "v3_vtt_fused_ffpp_yunet_mean": 0.1157,
     }
-    assert ood["note"] == "48 real DFDC training videos; statistical domain-shift test, not benchmark accuracy"
+    assert "statistical domain-shift check" in ood["note"]
 
     # Verify real saved v1 and v2 JSON artifacts loaded cleanly
     assert data["v1"]["baseline"]["test_metrics"]["roc_auc"] > 0.9

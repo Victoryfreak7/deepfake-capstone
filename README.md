@@ -4,9 +4,38 @@ VeritasScan is a reproducible deepfake-screening platform built to **evaluate an
 
 The repository evaluates a simple EfficientNet-B0 baseline alongside dual-stream VTT research variants. The baseline currently performs better; the VTT remains documented as a negative ablation result rather than the project's headline achievement.
 
-> **Verification Status:** End-to-end training, evaluation, ONNX export/benchmarking, backend security guards, grounded explainer, frontend UI, and automated tests are implemented and verified. Benchmarks on the **DFDC `train_sample_videos` (400-video) subset** are complete for both **v1 (Haar)** (`ml/results/`) and **v2 (YuNet)** (`ml/results_v2/`). **Zero-shot cross-dataset evaluation (`FaceForensics++ → Celeb-DF v2`) and multi-part scale-up training remain pending** official dataset access and Kaggle GPU execution. No unverified legacy metrics are claimed.
+> **Verification Status:** End-to-end training, evaluation, ONNX export/benchmarking, backend security guards, grounded explainer, C2PA provenance reader, VeritasScan UI, and automated tests are verified. The **frozen Protocol v1 cross-dataset study (`FaceForensics++ c23` → untouched `Celeb-DF v2`) is COMPLETE** (`ml/results_protocol_v1/`), and the winning primary baseline is promoted to **`baseline-v3-ffpp-celebdf`**. Earlier DFDC `train_sample_videos` (400-video) runs (`ml/results/` v1 Haar, `ml/results_v2/` v2 YuNet) are retained as **observed development evidence**. No unverified legacy metrics are claimed.
 
-## Dataset & Leakage-Free Splits (DFDC 400-Video Sample)
+## Headline Result: Protocol v1 Cross-Dataset Study (`FF++ c23` → Untouched `Celeb-DF v2`)
+
+Frozen before training ([docs/evaluation_protocol_v1.md](docs/evaluation_protocol_v1.md), base commit `a4c5997`). Trained **strictly on FaceForensics++ official `train.json`** (`3,600` videos: `720` real, `2,880` fake; `c23`, `--datasets faceforensics`, `YuNet`, `label_smoothing=0.05`, `strong_webcam_aug=true`, `balance_train_sampler=true`). Naive random splitting on the combined manifest would have leaked **`5,263 / 5,518` videos (`95.4%`) across `530` source groups**; official FF++ grouping enforces **`0` cross-split overlap**.
+
+### FF++ Model Selection (Single-Clip Evaluation, `val=700`, `test=700`, `0` `no_face`)
+| Model | FF++ Val AUC | FF++ Val F1 | FF++ Val Spec | FF++ Val ECE | FF++ Test AUC | FF++ Test F1 | FF++ Test Spec | FF++ Test ECE | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **`YuNet + EfficientNet-B0` (Primary)** | **`0.9900`** | **`0.9812`** | **`0.9357`** | **`0.0491`** | **`0.9844`** | **`0.9706`** | `0.8714` | **`0.0425`** | **Promoted (`baseline-v3-ffpp-celebdf`)** |
+| `DualStreamVTT` (`mode=fused`, ablation) | `0.9554` | `0.9205` | `0.9286` | `0.1774` | `0.9332` | `0.9044` | `0.9071` | `0.1808` | Ablation appendix only (not shipped) |
+
+### Full System-Level Evaluation (`ml/results_protocol_v1/protocol_v1_report.md`)
+Locked on FF++ validation (`top_k_mean`, `top_k_fraction=0.25`, `stride=8`, `release_id=baseline-v3-ffpp-celebdf`, ONNX SHA-256 `41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5`), then evaluated **exactly once** on untouched **Celeb-DF v2** (`ml/results_protocol_v1/celebdf_eval.lock.json`):
+
+| Metric | FF++ Validation (`700`) | Celeb-DF v2 Untouched Once (`518`) | Delta (Ext − Val) |
+|---|---:|---:|---:|
+| Total / Scored Videos | `700 / 700` | `518 / 518` | — |
+| Coverage / `no_face` Rate | `1.0000 / 0.0000` | `1.0000 / 0.0000` | — |
+| **ROC-AUC (95% bootstrap CI, `n=2000`)** | **`0.9896 [0.9826, 0.9953]`** | **`0.7539 [0.7124, 0.7949]`** | **`-0.2357`** |
+| **PR-AUC (95% bootstrap CI, `n=2000`)** | **`0.9975 [0.9957, 0.9989]`** | **`0.8585 [0.8313, 0.8843]`** | `-0.1389` |
+| F1 @ val-F1 thr (`0.64`) | `0.9794` | `0.7861` | `-0.1933` |
+| Confusion Matrix @ val-F1 thr (`0.64`) | `[[130, 10], [13, 547]]` | `[[98, 80], [68, 272]]` | — |
+| FPR @ val ≥95% fake-recall thr (`0.829718`) | `0.0214` (`3/140`) | `0.2640` (`47/178`) | `+0.2426` |
+| Recall @ val ≥95% fake-recall thr (`0.829718`) | `0.9500` (`532/560`) | `0.6059` (`206/340`) | `-0.3441` |
+
+- **Per-manipulation ROC-AUC (vs all real clips in split):** `FaceSwap` **`0.9983`**, `Deepfakes` **`0.9954`**, `Face2Face` **`0.9921`**, `NeuralTextures` **`0.9724`** → unseen **`Celeb-synthesis` `0.7539`** (`80.0%` recall @ `thr=0.64`, `60.6%` @ `thr=0.829718`).
+- **Execution parity note:** Full overlapping-clip scoring executed on Kaggle `T4` using `baseline_efficientnet_b0.pt` FP32 CUDA parity-verified against `artifacts/baseline_v3_ffpp.onnx` (`max_abs_diff = 3.457e-06` on FF++ val, `1.013e-05` on Celeb-DF v2).
+- **Why the `-0.2357` drop is the headline finding:** In-domain FF++ metrics look near-ceiling (`0.9896` AUC), yet an unseen synthesis dataset drops ROC-AUC to `0.7539` and raises FPR at the FF++ ≥95%-recall operating point from `2.14%` to `26.40%` — proving why single-dataset metrics overstate real-world reliability.
+- **License note:** FaceForensics++ and Celeb-DF v2 are licensed strictly for **non-commercial academic research**.
+
+## Observed Development Evidence (DFDC 400-Video Sample)
 All saved benchmarks below use `ml/data/manifest.csv`, built by grouping DFDC `original` video relationships via union-find (`ml/src/data/make_splits.py`):
 - **Train:** `281` videos (`48` real, `233` fake)
 - **Val:** `59` videos (`14` real, `45` fake)
@@ -34,9 +63,13 @@ Values below come verbatim from saved JSON artifacts in `ml/results/` (v1 Haar) 
 - **Robustness (`ml/results/robustness.json`, v1 `vtt_fused_seed999`, thr=`0.11`):** Across 11 conditions, heavy compression dropped ROC-AUC from `0.9014` (`clean`, `56/60`) to `0.7415` (`crf_40`, `56/60`, specificity `0.0000`), and `height_240` caused `26/60` (`43.33%`) Haar face-detection failures (`0.7798` AUC on the `34` remaining clips).
 - **Calibration (`ml/results/calibration.json`, v1 `vtt_fused_seed999`):** Validation temperature scaling (`T=4.366096`) worsened test ECE from `0.118151` to `0.197302` (small 51-clip validation set over-smoothing). Re-selecting the threshold on scaled validation predictions (`0.11` → `0.35`) recovered specificity from `0.0000` (collapsed if keeping `0.11` after scaling) to `0.4286` (`0.5000` before scaling) and test accuracy to `0.8571` (F1 `0.9130`, `[[6, 8], [0, 42]]`).
 - **Saliency inspection (`ml/results/saliency/`):** Inspecting the 3 highest-scoring false positives for `vtt_fused_seed999` revealed `2/3` (`ehccixxzoe.mp4` floral cloth, `agrmhtjdlk.mp4` blank wall) were Haar non-face false-positive crops, directly motivating the v2 YuNet upgrade.
-- **Cross-dataset (`FaceForensics++ → Celeb-DF v2`):** Pending official dataset access (`ml/results/cross_dataset.json` not yet generated).
+- **Cross-dataset (`FaceForensics++ → Celeb-DF v2`):** Completed under frozen Protocol v1 above (`ml/results_protocol_v1/protocol_v1_aggregate.json`).
 
 ## ONNX Export & CPU Benchmark
+- **v3 Promoted FF++ Baseline (`ml/results_protocol_v1/onnx_benchmark.json`, `Linux x86_64`):**
+  - FP32 `15.2935 MB` (`prob_parity_max_abs_diff = 3.0338764190673828e-05`, `logit_parity_max_abs_diff = 0.0001846030354499817`, `atol = 0.00025`, passed)
+  - INT8 `4.1908 MB`
+  - CPU `15s_clip_batch` (`batch_clips=4`, 50 runs): **FP32 p50 `643.00 ms` / p95 `687.09 ms`** (~2.6× faster than v1 VTT); INT8 p50 `7869.05 ms` / p95 `8105.95 ms` (~12× slower on x86_64 CPU without VNNI — **FP32 ships**, not INT8). `5s_clip_batch` (`batch_clips=2`): FP32 p50 `303.82 ms` / p95 `317.14 ms`; INT8 p95 `4055.67 ms`.
 - **v1 VTT (`ml/results/onnx_benchmark.json`, `Linux x86_64`):**
   - FP32 `36.4331 MB` (PyTorch-vs-ONNX parity `max_abs_diff = 1.9073486328125e-06`, `atol = 0.0001`, passed)
   - INT8 `10.2583 MB`
@@ -48,20 +81,22 @@ Values below come verbatim from saved JSON artifacts in `ml/results/` (v1 Haar) 
   - CPU `15s_clip_batch` (`batch_clips=4`, 50 runs): FP32 p50 `1152.35 ms` / p95 `1204.47 ms`; INT8 p50 `2142.86 ms` / p95 `2516.38 ms` (`5s_clip_batch`, `batch_clips=2`: FP32 p95 `827.03 ms` / INT8 p95 `1088.08 ms`). On Apple Silicon ARM64 CPU, dynamic INT8 ran slower than FP32 despite the ~3.6× size reduction; `auc_comparison` is `null` (not yet evaluated on `--val-npz`).
 
 ## Real-World Out-of-Distribution Diagnostic
-Testing a self-recorded MacBook `.mov` webcam clip (`16/16` faces detected cleanly by both Haar and YuNet) exposed severe domain shift from training on only **`48` real DFDC sample videos**:
-- v1 `vtt_fused_seed999` (Haar): `0.9924`
-- v1 baseline EfficientNet-B0 (Haar): `0.8566`
-- v2 baseline EfficientNet-B0 (YuNet): `0.4665` (inside the `0.35–0.65` uncertain band at default `0.5` threshold, still above the DFDC val-selected `0.21` threshold)
-- v2 VTT `appearance_only` (YuNet): `0.9913`
-- v2 VTT `fused` (YuNet): `0.7534` (motion stream flat near `~0.60`)
+Testing a self-recorded MacBook `.mov` webcam clip (`16/16` faces detected cleanly on v1/v2; `32/32` overlapping clips on v3 YuNet):
+- v1 `vtt_fused_seed999` (Haar, `48` real DFDC train videos): `0.9924`
+- v1 baseline EfficientNet-B0 (Haar, `48` real DFDC): `0.8566`
+- v2 baseline EfficientNet-B0 (YuNet, `48` real DFDC): `0.4665` (above DFDC val thr `0.21`)
+- v2 VTT `appearance_only` (YuNet, `48` real DFDC): `0.9913`
+- v2 VTT `fused` (YuNet, `48` real DFDC): `0.7534`
+- **v3 baseline EfficientNet-B0 (YuNet, `720` real FF++ `c23`):** `top_k_mean(0.25) = 0.6262` (`mean = 0.3114`, per-clip `0.0210–0.9243`) — **below both frozen FF++ val thresholds (`0.64` and `0.829718`)**, landing in the `uncertain` band `[0.35, 0.65]` instead of `likely_manipulated`.
+- **v3 VTT `fused` (YuNet, `720` real FF++ `c23`, ablation):** `top_k_mean(0.25) = 0.4380` (`mean = 0.1157`, appearance `0.4382`, motion `0.1840`, per-clip `0.0065–0.8814`; note FF++ val thr was `0.10`).
 
-This is a single-clip domain-shift sanity check, **not** a benchmark metric. Scaling up real-video diversity (500–1,000+ diverse real videos) is documented in [docs/kaggle_scaleup.md](docs/kaggle_scaleup.md).
+This is a single-clip domain-shift sanity check, **not** a benchmark metric. For broader real-world validation, run `scripts/eval_authentic_cohort.py` across 50–100 consented authentic clips.
 
 ## Architecture
 See [docs/architecture.md](docs/architecture.md) for the full system diagram covering browser upload via presigned POST, Redis/RQ queue isolation, non-root ONNX worker, PostgreSQL metadata, and grounded explanation validation.
 
 ### Deployed-model release contract
-The current application release is **`vtt-v1-dfdc-haar-fp32`**, the v1 Haar/VTT configuration evaluated in `ml/results/vtt_fused_seed999.json`; it is **not** the separately benchmarked v2 YuNet baseline. The API publishes its complete, path-safe inference contract at `GET /v1/model-release`: model artifact SHA-256, detector, frame sampling, preprocessing, aggregation, threshold, uncertainty policy, and linked benchmark artifact. Production startup and the worker reject a missing or hash-mismatched model artifact.
+The promoted application release is **`baseline-v3-ffpp-celebdf`** (`YuNet + EfficientNet-B0` frame-average FP32 ONNX, `baseline_v3_ffpp.onnx`, SHA-256 `41224b83e6ceb7cbb34852f9c8e1e9ba52a7dc9a626635b074750b6d0d9816a5`, YuNet SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`, threshold `0.64`, `top_k_mean(0.25)`), matching `ml/results_protocol_v1/protocol_v1_aggregate.json`. `ONNXDeepfakeEngine` supports both single-stream baseline ONNX (`["appearance"]`) and dual-stream VTT ONNX (`["appearance", "residual"]`) in mini-batches of `8` clips. The API publishes the effective, path-safe inference contract at `GET /v1/model-release`; production startup and the worker fail closed on missing or hash-mismatched artifacts.
 
 Changing model artifacts requires a new release ID, matching SHA-256, and updated benchmark/model-card evidence. This prevents the deployed detector from silently drifting away from the configuration documented here.
 
@@ -77,5 +112,6 @@ See [docs/setup.md](docs/setup.md) for local virtual environment testing and `do
 
 ## Limitations
 - Outputs are statistical screening scores, **never forensic or legal proof**.
-- **Severe small-data domain shift:** Trained on only `48` real DFDC sample videos; real webcam clips from unseen cameras/lighting can score `uncertain` or false-positive `likely_manipulated`.
+- **Non-commercial research license:** Promoted FF++ `c23` weights and Celeb-DF v2 evaluations are for academic/research use only; commercial deployment requires replacing weights with commercially licensed or consented data.
+- **Cross-dataset degradation:** ROC-AUC dropped `-0.2357` (`0.9896` FF++ val → `0.7539` untouched Celeb-DF v2) and FPR at the FF++ ≥95% fake-recall threshold jumped `2.14%` → `26.40%`.
 - Visual-only analysis (no audio deepfake detection); sensitive to heavy compression, low resolution, and unseen synthesis generators; returns `no_face` when facial detection fails.

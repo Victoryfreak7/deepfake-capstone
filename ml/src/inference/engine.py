@@ -132,6 +132,16 @@ class ONNXDeepfakeEngine:
             sess_options=sess_opts,
             providers=["CPUExecutionProvider"],
         )
+        self.input_names = [inp.name for inp in self.session.get_inputs()]
+        if "appearance" in self.input_names and "residual" in self.input_names:
+            self.is_single_stream = False
+        elif self.input_names == ["appearance"]:
+            self.is_single_stream = True
+        else:
+            raise ValueError(
+                f"Unsupported ONNX input signature {self.input_names}; "
+                "expected ['appearance', 'residual'] (VTT) or ['appearance'] (baseline)."
+            )
         self.model_version = model_version
         self.num_frames = num_frames
         self.stride = stride
@@ -152,6 +162,8 @@ class ONNXDeepfakeEngine:
         )
 
     def score_tensors(self, appearance_nchw: np.ndarray, residual_nchw: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        if self.is_single_stream:
+            raise RuntimeError("score_tensors() requires a dual-stream VTT ONNX model; use predict_video() for single-stream baselines.")
         outputs = self.session.run(
             None,
             {
@@ -167,7 +179,7 @@ class ONNXDeepfakeEngine:
             np.asarray(fusion_weights, dtype=np.float64),
         )
 
-    def predict_video(self, video_path: str | Path) -> Dict[str, object]:
+    def predict_video(self, video_path: str | Path, batch_size: int = 8) -> Dict[str, object]:
         clips = extract_overlapping_clips(
             video_path=video_path,
             num_frames=self.num_frames,
@@ -178,7 +190,10 @@ class ONNXDeepfakeEngine:
             detector=self.detector,
         )
 
-        valid_clips = [c for c in clips if c.face_detected and c.appearance is not None and c.residual is not None]
+        if self.is_single_stream:
+            valid_clips = [c for c in clips if c.face_detected and c.appearance is not None]
+        else:
+            valid_clips = [c for c in clips if c.face_detected and c.appearance is not None and c.residual is not None]
         if not valid_clips:
             return InferenceOutput(
                 model_version=self.model_version,
@@ -196,46 +211,89 @@ class ONNXDeepfakeEngine:
                 },
             ).to_dict()
 
-        app_batch = np.stack(
-            [np.transpose(apply_imagenet_norm(c.appearance), (0, 3, 1, 2)) for c in valid_clips],
-            axis=0,
-        ).astype(np.float32)
-        res_batch = np.stack(
-            [np.transpose(c.residual, (0, 3, 1, 2)) for c in valid_clips],
-            axis=0,
-        ).astype(np.float32)
+        chunk = max(1, int(batch_size))
+        clip_probs: List[float] = []
+        app_probs: List[float] = []
+        mot_probs: List[Optional[float]] = []
 
-        logits, app_logits, mot_logits, _weights = self.score_tensors(app_batch, res_batch)
-        clip_probs = [_sigmoid(float(l_val) / self.temperature) for l_val in logits]
-        app_probs = [_sigmoid(float(l_val) / self.temperature) for l_val in app_logits]
-        mot_probs = [_sigmoid(float(l_val) / self.temperature) for l_val in mot_logits]
+        if self.is_single_stream:
+            for start in range(0, len(valid_clips), chunk):
+                sub = valid_clips[start : start + chunk]
+                app_batch = np.stack(
+                    [np.transpose(apply_imagenet_norm(c.appearance), (0, 3, 1, 2)) for c in sub],
+                    axis=0,
+                ).astype(np.float32)
+                outputs = self.session.run(None, {"appearance": app_batch})
+                # Baseline ONNX outputs (video_probs, frame_logits); apply temperature on mean logit if != 1.0.
+                if abs(self.temperature - 1.0) > 1e-6 and len(outputs) >= 2:
+                    frame_logits = np.asarray(outputs[1], dtype=np.float64)
+                    scaled_probs = 1.0 / (1.0 + np.exp(-np.clip(frame_logits / self.temperature, -50.0, 50.0)))
+                    probs_arr = scaled_probs.mean(axis=1)
+                else:
+                    probs_arr = np.asarray(outputs[0], dtype=np.float64).reshape(-1)
+                for p in probs_arr.tolist():
+                    clip_probs.append(float(p))
+                    app_probs.append(float(p))
+                    mot_probs.append(None)
 
-        video_prob = aggregate_clip_scores(
-            clip_probs,
-            method=self.clip_aggregation,
-            top_k_fraction=self.top_k_fraction,
-        )
-        agg_app = aggregate_clip_scores(
-            app_probs,
-            method=self.clip_aggregation,
-            top_k_fraction=self.top_k_fraction,
-        )
-        agg_mot = aggregate_clip_scores(
-            mot_probs,
-            method=self.clip_aggregation,
-            top_k_fraction=self.top_k_fraction,
-        )
+            video_prob = aggregate_clip_scores(
+                clip_probs,
+                method=self.clip_aggregation,
+                top_k_fraction=self.top_k_fraction,
+            )
+            agg_app = video_prob
+            agg_mot: Optional[float] = None
+            segments = [
+                {
+                    "start_sec": round(float(c.start_sec), 3),
+                    "end_sec": round(float(c.end_sec), 3),
+                    "score": round(float(p), 4),
+                    "appearance_score": round(float(ap), 4),
+                }
+                for c, p, ap in zip(valid_clips, clip_probs, app_probs)
+            ]
+        else:
+            mot_vals: List[float] = []
+            for start in range(0, len(valid_clips), chunk):
+                sub = valid_clips[start : start + chunk]
+                app_batch = np.stack(
+                    [np.transpose(apply_imagenet_norm(c.appearance), (0, 3, 1, 2)) for c in sub],
+                    axis=0,
+                ).astype(np.float32)
+                res_batch = np.stack(
+                    [np.transpose(c.residual, (0, 3, 1, 2)) for c in sub],
+                    axis=0,
+                ).astype(np.float32)
+                logits, app_logits, mot_logits, _weights = self.score_tensors(app_batch, res_batch)
+                clip_probs.extend(_sigmoid(float(l_val) / self.temperature) for l_val in logits)
+                app_probs.extend(_sigmoid(float(l_val) / self.temperature) for l_val in app_logits)
+                mot_vals.extend(_sigmoid(float(l_val) / self.temperature) for l_val in mot_logits)
 
-        segments = [
-            {
-                "start_sec": round(float(c.start_sec), 3),
-                "end_sec": round(float(c.end_sec), 3),
-                "score": round(float(p), 4),
-                "appearance_score": round(float(ap), 4),
-                "motion_score": round(float(mp), 4),
-            }
-            for c, p, ap, mp in zip(valid_clips, clip_probs, app_probs, mot_probs)
-        ]
+            video_prob = aggregate_clip_scores(
+                clip_probs,
+                method=self.clip_aggregation,
+                top_k_fraction=self.top_k_fraction,
+            )
+            agg_app = aggregate_clip_scores(
+                app_probs,
+                method=self.clip_aggregation,
+                top_k_fraction=self.top_k_fraction,
+            )
+            agg_mot = aggregate_clip_scores(
+                mot_vals,
+                method=self.clip_aggregation,
+                top_k_fraction=self.top_k_fraction,
+            )
+            segments = [
+                {
+                    "start_sec": round(float(c.start_sec), 3),
+                    "end_sec": round(float(c.end_sec), 3),
+                    "score": round(float(p), 4),
+                    "appearance_score": round(float(ap), 4),
+                    "motion_score": round(float(mp), 4),
+                }
+                for c, p, ap, mp in zip(valid_clips, clip_probs, app_probs, mot_vals)
+            ]
 
         verdict = classify_verdict(
             probability=video_prob,
@@ -251,7 +309,7 @@ class ONNXDeepfakeEngine:
             probability=round(float(video_prob), 4),
             stream_scores={
                 "appearance": round(float(agg_app), 4),
-                "motion": round(float(agg_mot), 4),
+                "motion": None if agg_mot is None else round(float(agg_mot), 4),
             },
             segments=segments,
             metadata={
@@ -260,5 +318,6 @@ class ONNXDeepfakeEngine:
                 "clip_aggregation": self.clip_aggregation,
                 "threshold": self.threshold,
                 "temperature": self.temperature,
+                "schema": "single_stream_baseline" if self.is_single_stream else "dual_stream_vtt",
             },
         ).to_dict()
