@@ -1,10 +1,29 @@
-# VeritasScan: Deepfake Screening Evaluation Platform
+<div align="center">
 
-VeritasScan is a reproducible deepfake-screening platform built to **evaluate and expose model failure under dataset shift**. It pairs a leakage-aware ML evaluation suite with a private ONNX inference service and React demo—not a claim of reliable forensic detection.
+# VeritasScan
 
-The repository evaluates a simple EfficientNet-B0 baseline alongside dual-stream VTT research variants. The baseline currently performs better; the VTT remains documented as a negative ablation result rather than the project's headline achievement.
+**A reproducible deepfake-screening evaluation platform built to expose model failure under dataset shift.**
 
-> **Verification Status:** End-to-end training, evaluation, ONNX export/benchmarking, backend security guards, grounded explainer, C2PA provenance reader, VeritasScan UI, and automated tests are verified. The **frozen Protocol v1 cross-dataset study (`FaceForensics++ c23` → untouched `Celeb-DF v2`) is COMPLETE** (`ml/results_protocol_v1/`), and the winning primary baseline is promoted to **`baseline-v3-ffpp-celebdf`**. Earlier DFDC `train_sample_videos` (400-video) runs (`ml/results/` v1 Haar, `ml/results_v2/` v2 YuNet) are retained as **observed development evidence**. No unverified legacy metrics are claimed.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://veritasscan-beryl.vercel.app)
+[![CI](https://img.shields.io/github/actions/workflow/status/Victoryfreak7/deepfake-capstone/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/Victoryfreak7/deepfake-capstone/actions)
+[![Model](https://img.shields.io/badge/Release-baseline--v3--ffpp--celebdf-0ea5e9?style=for-the-badge)](ml/results_protocol_v1/release_manifest.json)
+[![License](https://img.shields.io/badge/Datasets-Non--Commercial_Research-f59e0b?style=for-the-badge)](#limitations)
+
+[**Explore Live Benchmarks →**](https://veritasscan-beryl.vercel.app) · [**Protocol v1 Report**](ml/results_protocol_v1/protocol_v1_report.md) · [**Model Card**](ml/MODEL_CARD.md) · [**Architecture**](docs/architecture.md) · [**Quickstart**](docs/setup.md)
+
+</div>
+
+---
+
+| In-Domain FF++ Val ROC-AUC | Untouched Celeb-DF v2 ROC-AUC | Cross-Dataset Shift (Δ) | Leakage Prevented (Random Split) | ONNX FP32 15s Clip p50 |
+| :---: | :---: | :---: | :---: | :---: |
+| **`0.9896`** | **`0.7539`** | **`-0.2357`** | **`95.4%`** (`5,263 / 5,518`) | **`643 ms`** (CPU) |
+
+> **Live Showcase Mode:** The hosted [Vercel demo](https://veritasscan-beryl.vercel.app) serves the interactive **Benchmarks** and **About / Limits** dashboard directly from the sanitized static snapshot ([`frontend/public/benchmarks.json`](frontend/public/benchmarks.json)). Running live video uploads (`Analyze` tab) requires connecting the FastAPI + ONNX worker backend via `VITE_API_BASE_URL` (see [Quickstart](docs/setup.md)).
+
+VeritasScan pairs a leakage-aware ML evaluation suite with a private ONNX inference service and React dashboard — **not** a claim of reliable forensic detection. It evaluates a simple EfficientNet-B0 baseline alongside dual-stream VTT research variants. The baseline performs better; the VTT remains documented as a negative ablation result rather than the project's headline achievement.
+
+> **Verification Status:** End-to-end training, evaluation, ONNX export/benchmarking, backend security guards, grounded explainer, C2PA provenance reader, VeritasScan UI, Vercel static deployment, and automated tests are verified. The **frozen Protocol v1 cross-dataset study (`FaceForensics++ c23` → untouched `Celeb-DF v2`) is COMPLETE** (`ml/results_protocol_v1/`), and the winning primary baseline is promoted to **`baseline-v3-ffpp-celebdf`**. Earlier DFDC `train_sample_videos` (400-video) runs (`ml/results/` v1 Haar, `ml/results_v2/` v2 YuNet) are retained as **observed development evidence**. No unverified legacy metrics are claimed.
 
 ## Headline Result: Protocol v1 Cross-Dataset Study (`FF++ c23` → Untouched `Celeb-DF v2`)
 
