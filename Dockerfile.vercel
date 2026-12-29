@@ -37,10 +37,10 @@ COPY ml/results /app/ml/results
 COPY ml/results_v2 /app/ml/results_v2
 COPY ml/results_protocol_v1 /app/ml/results_protocol_v1
 COPY configs /app/configs
-# YuNet face detector is committed in-repo; FF++ weights stay private in Vercel Blob and download on cold start.
-COPY artifacts/models/face_detection_yunet_2023mar.onnx /app/models/models/face_detection_yunet_2023mar.onnx
-
-RUN mkdir -p /tmp/models && chown -R appuser:appgroup /app /tmp/models
+# Fetch Apache-2.0 YuNet face detector and verify its pinned SHA-256 (not committed to Git).
+RUN mkdir -p /app/models/models /tmp/models \
+    && python -c "import hashlib, pathlib, urllib.request; data = urllib.request.urlopen('https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx', timeout=30).read(); assert hashlib.sha256(data).hexdigest() == '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4', 'YuNet SHA-256 mismatch'; pathlib.Path('/app/models/models/face_detection_yunet_2023mar.onnx').write_bytes(data)" \
+    && chown -R appuser:appgroup /app /tmp/models
 USER appuser
 
 EXPOSE 80
