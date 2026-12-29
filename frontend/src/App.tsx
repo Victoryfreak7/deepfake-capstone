@@ -6,6 +6,7 @@ import {
   getJob,
   getStoredToken,
   getVideoUrl,
+  IS_STATIC_DEMO_MODE,
   listJobs,
   loginUser,
   registerUser,
@@ -91,7 +92,9 @@ function verdictMeta(verdict: Verdict | undefined): {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("analyze");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(
+    IS_STATIC_DEMO_MODE ? "benchmarks" : "analyze",
+  );
   const [user, setUser] = useState<UserInfo | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -728,6 +731,21 @@ export default function App() {
                   forensic proof.
                 </p>
               </header>
+
+              {IS_STATIC_DEMO_MODE && (
+                <div
+                  role="note"
+                  className="max-w-xl rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-xs leading-relaxed text-amber-100"
+                >
+                  <strong className="font-mono text-[10px] tracking-[0.14em] text-amber-300 uppercase">
+                    Static Showcase Mode ·{" "}
+                  </strong>
+                  No backend API URL (<span className="font-mono">VITE_API_BASE_URL</span>) is
+                  connected to this static deployment. Browse verified Protocol v1 results in{" "}
+                  <strong>Benchmarks</strong> and limits in <strong>About / Limits</strong>, or run
+                  the FastAPI/ONNX backend locally/on Docker to screen video clips.
+                </div>
+              )}
 
               <section
                 aria-label="Authentication"

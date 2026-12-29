@@ -6,9 +6,13 @@ import type {
   UserInfo,
 } from "./types";
 
-const API_BASE =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ||
-  "http://localhost:8000";
+const ENV_API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/$/, "") || "";
+const IS_LOCAL_HOST =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+export const IS_STATIC_DEMO_MODE = !ENV_API_BASE && !IS_LOCAL_HOST;
+const API_BASE = ENV_API_BASE || (IS_LOCAL_HOST ? "http://localhost:8000" : "");
 const TOKEN_STORAGE_KEY = "deepfake_capstone_jwt";
 const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
 
@@ -134,6 +138,13 @@ export async function fetchCurrentUser(signal?: AbortSignal): Promise<UserInfo> 
 }
 
 export async function fetchBenchmarks(signal?: AbortSignal): Promise<BenchmarksResponse> {
+  if (IS_STATIC_DEMO_MODE) {
+    const resp = await fetch("/benchmarks.json", { signal });
+    if (!resp.ok) {
+      throw new ApiError(`Failed to load static benchmarks snapshot (${resp.status})`, resp.status);
+    }
+    return (await resp.json()) as BenchmarksResponse;
+  }
   return apiRequest<BenchmarksResponse>("/v1/benchmarks", { signal });
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchBenchmarks } from "../api";
+import { fetchBenchmarks, IS_STATIC_DEMO_MODE } from "../api";
 import type {
   BenchmarksResponse,
   MeanStdMetric,
@@ -298,7 +298,9 @@ export default function BenchmarksView() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
           <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
-            Live Evaluation Artifacts · GET /v1/benchmarks
+            {IS_STATIC_DEMO_MODE
+              ? "Verified Snapshot · /benchmarks.json"
+              : "Live Evaluation Artifacts · GET /v1/benchmarks"}
           </p>
           <h2 className="font-display text-3xl text-zinc-100">Model Benchmarks &amp; Diagnostics</h2>
           <p className="max-w-2xl text-sm leading-relaxed text-zinc-400">
