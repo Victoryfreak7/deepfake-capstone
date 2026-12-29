@@ -306,8 +306,94 @@ class LocalDiskStorage:
         return deleted
 
 
+class VercelBlobStorage:
+    """
+    Private Vercel Blob adapter (uses `vercel.blob.sync` + BLOB_READ_WRITE_TOKEN/OIDC).
+    Browser uploads and playback use short-lived signed URLs issued by `/api/blob-*-url`.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self.token = settings.blob_read_write_token
+        if self.token:
+            import os
+
+            os.environ.setdefault("BLOB_READ_WRITE_TOKEN", self.token)
+
+    def ensure_bucket_exists(self, cors_origins: List[str]) -> None:
+        return None
+
+    def create_presigned_post(
+        self,
+        key: str,
+        max_bytes: int,
+        content_type: str,
+        expires_in: int = 300,
+    ) -> Dict[str, Any]:
+        return {
+            "url": "/api/blob-upload-url",
+            "fields": {
+                "provider": "vercel_blob",
+                "key": key,
+                "Content-Type": content_type,
+                "max_bytes": str(max_bytes),
+                "expires_in": str(expires_in),
+            },
+        }
+
+    def create_presigned_get(self, key: str, expires_in: int = 300) -> str:
+        return f"/api/blob-video-url?key={quote(key, safe='')}"
+
+    def download_file(self, key: str, destination: Path) -> None:
+        from vercel.blob import sync as blob_sync
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        tmp = destination.with_suffix(destination.suffix + ".tmp")
+        try:
+            with blob_sync.stream_blob(key, access="private") as dl, tmp.open("wb") as out:
+                for chunk in dl:
+                    out.write(chunk)
+            tmp.replace(destination)
+        except Exception:
+            if tmp.exists():
+                tmp.unlink()
+            raise
+
+    def object_exists(self, key: str) -> bool:
+        from vercel.blob import sync as blob_sync
+
+        try:
+            blob_sync.head_blob(key)
+            return True
+        except blob_sync.BlobNotFoundError:
+            return False
+
+    def delete_object(self, key: str) -> None:
+        if not key:
+            return
+        from vercel.blob import sync as blob_sync
+
+        try:
+            blob_sync.delete_blob(key)
+        except blob_sync.BlobNotFoundError:
+            pass
+
+    def delete_prefix(self, prefix: str) -> int:
+        if not prefix:
+            return 0
+        from vercel.blob import sync as blob_sync
+
+        paths = [item.pathname for item in blob_sync.query_blobs(prefix=prefix)]
+        if not paths:
+            return 0
+        blob_sync.delete_blob(paths)
+        return len(paths)
+
+
 def get_storage_backend(settings: Settings) -> StorageProtocol:
-    """Return LocalDiskStorage strictly in explicit local_dev mode, otherwise S3Storage."""
-    if settings.environment == "local_dev":
+    """Select VercelBlobStorage, LocalDiskStorage, or S3Storage."""
+    backend = (settings.storage_backend or "").strip().lower()
+    if backend == "vercel_blob":
+        return VercelBlobStorage(settings)
+    if backend == "local_dev" or settings.environment == "local_dev":
         return LocalDiskStorage(settings)
     return S3Storage(settings)

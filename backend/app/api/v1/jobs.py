@@ -23,7 +23,7 @@ from backend.app.schemas.job import (
     PresignedPostPayload,
     VideoUrlResponse,
 )
-from backend.app.services.cleanup import delete_job_and_artifacts
+from backend.app.services.cleanup import cleanup_expired_jobs, delete_job_and_artifacts
 from backend.app.services.explainer import generate_grounded_explanation
 from backend.app.services.validation import ALLOWED_CONTENT_TYPES, ALLOWED_VIDEO_EXTENSIONS
 from backend.app.worker.queue import get_task_queue
@@ -51,7 +51,21 @@ def get_enqueue_fn(
     db: Session = Depends(get_db),
 ) -> Callable[[str], str]:
     def _enqueue(job_id: str) -> str:
-        if settings.environment == "local_dev" and not _has_active_redis_worker(settings):
+        exec_mode = (settings.execution_mode or "").strip().lower()
+        if exec_mode == "inline":
+            from backend.app.worker.tasks import execute_job
+
+            execute_job(
+                job_id=job_id,
+                db=db,
+                storage=storage,
+                settings=settings,
+            )
+            return f"inline-{job_id}"
+
+        if exec_mode == "local_bg" or (
+            settings.environment == "local_dev" and not _has_active_redis_worker(settings)
+        ):
             from backend.app.worker.tasks import process_video_job
 
             session_factory = sessionmaker(
@@ -131,12 +145,20 @@ def create_job(
     storage_key = f"uploads/{current_user.id}/{job_id}/source{ext}"
     derived_prefix = f"derived/{current_user.id}/{job_id}/"
 
+    if (settings.storage_backend or "").strip().lower() == "vercel_blob":
+        try:
+            cleanup_expired_jobs(db, storage)
+        except Exception:
+            pass
+
     presigned = storage.create_presigned_post(
         key=storage_key,
         max_bytes=settings.max_upload_bytes,
         content_type=body.content_type,
         expires_in=300,
     )
+    if presigned.get("fields", {}).get("provider") == "vercel_blob":
+        presigned["fields"]["job_id"] = job_id
 
     job = Job(
         id=job_id,
@@ -202,6 +224,7 @@ def start_job(
     db.commit()
     db.refresh(job)
     enqueue_fn(job.id)
+    db.refresh(job)
     return _to_job_response(job)
 
 
@@ -219,12 +242,15 @@ def get_job(
 def get_video_playback_url(
     job_id: str,
     current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
     storage: StorageProtocol = Depends(get_storage),
 ) -> VideoUrlResponse:
     job = get_owned_job(job_id, current_user, db)
     if not storage.object_exists(job.storage_key):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video object no longer exists.")
+    if (settings.storage_backend or "").strip().lower() == "vercel_blob":
+        return VideoUrlResponse(url=f"/api/blob-video-url?job_id={job.id}", expires_in_seconds=300)
     return VideoUrlResponse(url=storage.create_presigned_get(job.storage_key, expires_in=300), expires_in_seconds=300)
 
 

@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+
+FROM python:3.12-slim AS builder
+WORKDIR /build
+RUN pip install --no-cache-dir --upgrade pip
+COPY backend/requirements.txt /build/requirements.txt
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r /build/requirements.txt vercel==0.13.8
+
+FROM python:3.12-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    PORT=80 \
+    ENVIRONMENT=production \
+    STORAGE_BACKEND=vercel_blob \
+    EXECUTION_MODE=inline \
+    WORKER_MAX_MEMORY_MB=0 \
+    ONNX_MODEL_PATH=/tmp/models/baseline_v3_ffpp.onnx \
+    ONNX_MODEL_BLOB_KEY=models/baseline_v3_ffpp.onnx \
+    INFERENCE_YUNET_MODEL_PATH=/app/models/models/face_detection_yunet_2023mar.onnx
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 10001 appgroup \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin appuser
+
+WORKDIR /app
+COPY --from=builder /wheels /wheels
+RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
+
+COPY backend /app/backend
+COPY ml/__init__.py /app/ml/__init__.py
+COPY ml/src /app/ml/src
+COPY ml/results /app/ml/results
+COPY ml/results_v2 /app/ml/results_v2
+COPY ml/results_protocol_v1 /app/ml/results_protocol_v1
+COPY configs /app/configs
+# YuNet face detector is committed in-repo; FF++ weights stay private in Vercel Blob and download on cold start.
+COPY artifacts/models/face_detection_yunet_2023mar.onnx /app/models/models/face_detection_yunet_2023mar.onnx
+
+RUN mkdir -p /tmp/models && chown -R appuser:appgroup /app /tmp/models
+USER appuser
+
+EXPOSE 80
+CMD ["sh", "-c", "alembic -c backend/alembic.ini upgrade head && exec uvicorn backend.app.main:app --host 0.0.0.0 --port \"${PORT:-80}\""]

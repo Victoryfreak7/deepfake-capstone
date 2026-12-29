@@ -434,7 +434,11 @@ export default function App() {
         fileInputRef.current.value = "";
       }
       setConsent(false);
-      setStatusMessage("Video uploaded and queued for worker analysis.");
+      setStatusMessage(
+        started.status === "queued" || started.status === "processing"
+          ? "Video uploaded and queued for worker analysis."
+          : `Analysis finished (${started.status}).`,
+      );
     } catch (err) {
       if (!(err instanceof SessionExpiredError)) {
         setUploadError(err instanceof Error ? err.message : "Upload failed.");

@@ -159,12 +159,65 @@ export async function createJob(
   });
 }
 
-export function uploadToPresignedPost(
+function uploadPutWithProgress(
+  url: string,
+  contentType: string,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url, true);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(100);
+        resolve();
+        return;
+      }
+      reject(new Error(`Private storage upload failed with status ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error("Network error uploading file to storage."));
+    xhr.onabort = () => reject(new Error("Upload was aborted."));
+    xhr.send(file);
+  });
+}
+
+export async function uploadToPresignedPost(
   url: string,
   fields: Record<string, string>,
   file: File,
   onProgress: (percent: number) => void,
 ): Promise<void> {
+  if (fields.provider === "vercel_blob") {
+    const token = getStoredToken();
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const signResp = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ job_id: fields.job_id }),
+    });
+    if (!signResp.ok) {
+      let detail = `Failed to authorize upload (${signResp.status})`;
+      try {
+        const parsed = (await signResp.json()) as { detail?: string };
+        if (parsed.detail) detail = parsed.detail;
+      } catch {
+        // ignore non-JSON response
+      }
+      throw new Error(detail);
+    }
+    const signed = (await signResp.json()) as { url: string; content_type: string };
+    await uploadPutWithProgress(signed.url, signed.content_type, file, onProgress);
+    return;
+  }
+
   return new Promise((resolve, reject) => {
     const formData = new FormData();
     Object.entries(fields).forEach(([key, val]) => formData.append(key, val));
@@ -213,6 +266,17 @@ export async function getJob(jobId: string, signal?: AbortSignal): Promise<JobRe
 
 export async function getVideoUrl(jobId: string, signal?: AbortSignal): Promise<string> {
   const data = await apiRequest<{ url: string }>(`/v1/jobs/${jobId}/video-url`, { signal });
+  if (data.url.startsWith("/api/blob-video-url")) {
+    const token = getStoredToken();
+    const headers = new Headers();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const signResp = await fetch(data.url, { headers, signal });
+    if (!signResp.ok) {
+      throw new ApiError(`Failed to authorize video playback (${signResp.status})`, signResp.status);
+    }
+    const signed = (await signResp.json()) as { url: string };
+    return signed.url;
+  }
   return resolveApiUrl(data.url);
 }
 

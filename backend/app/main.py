@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,6 +25,18 @@ async def lifespan(_app: FastAPI):
         "insecure" in settings.jwt_secret_key or len(settings.jwt_secret_key) < 32
     ):
         raise RuntimeError("Refusing to start production server with default or weak JWT_SECRET_KEY.")
+    if (
+        (settings.storage_backend or "").strip().lower() == "vercel_blob"
+        and settings.onnx_model_blob_key.strip()
+        and not Path(settings.onnx_model_path).is_file()
+    ):
+        logger.info(
+            "Fetching private ONNX model artifact '%s' from Vercel Blob to %s",
+            settings.onnx_model_blob_key,
+            settings.onnx_model_path,
+        )
+        storage = get_storage_backend(settings)
+        storage.download_file(settings.onnx_model_blob_key.strip(), Path(settings.onnx_model_path))
     if settings.environment == "production":
         verify_runtime_release(settings)
     if settings.environment not in {"test"}:

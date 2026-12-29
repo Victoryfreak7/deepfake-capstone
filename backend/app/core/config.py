@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import List
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -64,6 +65,12 @@ class Settings(BaseSettings):
     inference_uncertain_low: float = 0.35
     inference_uncertain_high: float = 0.65
 
+    # Storage & execution mode overrides (defaults preserve S3 + RQ behavior)
+    storage_backend: str = ""  # "", "s3", "local_dev", "vercel_blob"
+    execution_mode: str = ""  # "", "rq", "local_bg", "inline"
+    blob_read_write_token: str = ""
+    onnx_model_blob_key: str = ""
+
     # Local-dev-only settings (only active when environment == "local_dev")
     local_storage_dir: str = "artifacts/local_dev/storage"
     local_api_base_url: str = "http://localhost:8000"
@@ -71,6 +78,16 @@ class Settings(BaseSettings):
     explainer_api_key: str = ""
     explainer_base_url: str = "https://api.openai.com/v1"
     explainer_model: str = "gpt-4o-mini"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return "postgresql+psycopg2://" + value[len("postgres://") :]
+            if value.startswith("postgresql://"):
+                return "postgresql+psycopg2://" + value[len("postgresql://") :]
+        return value
 
     def parsed_cors_origins(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
