@@ -21,7 +21,7 @@ Every numeric metric in this model card is populated exclusively from saved eval
 | Coverage / `no_face` Rate | `1.0000 / 0.0000` | `1.0000 / 0.0000` | — |
 | ROC-AUC (95% CI, 2,000 resamples) | `0.9896 [0.9826, 0.9953]` | `0.7539 [0.7124, 0.7949]` | `-0.2357` |
 | PR-AUC (95% CI, 2,000 resamples) | `0.9975 [0.9957, 0.9989]` | `0.8585 [0.8313, 0.8843]` | `-0.1389` |
-| F1 @ val-F1 thr (`0.64`) | `0.9794` (`[[130, 10], [13, 547]]`) | `0.7861` (`[[98, 80], [68, 272]]`) | `-0.1933` |
+| F1 @ val-F1 thr (`0.64`) | `0.9794` (`[[130, 10], [13, 547]]`, FPR `7.1%`) | `0.7861` (`[[98, 80], [68, 272]]`, FPR `44.9%`) | `-0.1933` |
 | FPR @ val ≥95% recall thr (`0.829718`) | `0.0214` (rec `0.9500`, `[[137, 3], [28, 532]]`) | `0.2640` (rec `0.6059`, `[[131, 47], [134, 206]]`) | `+0.2426` |
 
 - **Per-manipulation ROC-AUC:** `FaceSwap` `0.9983`, `Deepfakes` `0.9954`, `Face2Face` `0.9921`, `NeuralTextures` `0.9724`, unseen `Celeb-synthesis` `0.7539`.
@@ -91,8 +91,9 @@ Every numeric metric in this model card is populated exclusively from saved eval
 - **Latency (15s clip batch, 4 clips):** FP32 p50=1152.35 ms / p95=1204.47 ms | INT8 p50=2142.86 ms / p95=2516.38 ms
 
 ## 10. Real-World Out-of-Distribution Finding
-- **Diagnostic clip:** Self-recorded MacBook `.mov` webcam clip (`16/16` faces detected cleanly by both Haar and YuNet).
+- **Diagnostic clip (daytime):** Self-recorded MacBook `.mov` webcam clip (`16/16` faces detected cleanly by both Haar and YuNet).
 - **Measured fake probability scores:** `0.9924` (`v1` VTT `fused` seed=999, Haar), `0.8566` (`v1` EfficientNet-B0 baseline, Haar), `0.4665` (`v2` EfficientNet-B0 baseline, YuNet), `0.9913` (`v2` VTT `appearance_only`, YuNet), `0.7534` (`v2` VTT `fused`, YuNet), **`0.6262` (`mean 0.3114`)** (`v3` promoted FF++ `baseline-v3-ffpp-celebdf`, YuNet — `32/32` clips, below frozen thresholds `0.64` / `0.829718`, inside `uncertain` band `[0.35, 0.65]`), and **`0.4380` (`mean 0.1157`, `mot 0.1840`)** (`v3` FF++ VTT `fused` ablation, YuNet).
+- **Night-time low-light clip (single example, not a rate):** A separate self-recorded authentic night-time MacBook `.mov` clip scored **`0.9680`** on `baseline-v3-ffpp-celebdf` (`likely_manipulated` — confirmed false positive).
 - **Takeaway:** Moving from `48` real DFDC videos to `720` real FF++ videos markedly lowered real-clip mean probability (`0.3114` baseline, `0.1157` VTT), though `top_k_mean(0.25)` remains sensitive to outlier clips (`max 0.9243`). A single clip is not a benchmark; use `scripts/eval_authentic_cohort.py` across 50–100 consented clips for cohort-level FP/abstention rates.
 
 ## 11. Limitations & Uses This Model Must NOT Be Trusted For

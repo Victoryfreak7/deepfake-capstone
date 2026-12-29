@@ -16,27 +16,28 @@ Detectors can look nearly perfect on the dataset they were trained for and still
 
 ```mermaid
 flowchart LR
-  FF[FF++ train / validation] --> M[YuNet + EfficientNet-B0]
-  M -->|choose threshold on validation| L[Locked release]
-  L --> C[One-time Celeb-DF v2 evaluation]
-  L --> A[Async upload screening API]
+  FF["FF++ train / validation"] --> M["YuNet + EfficientNet-B0"]
+  M -->|"choose threshold on validation"| L["Locked release"]
+  L --> C["One-time Celeb-DF v2 evaluation"]
+  L --> A["Async upload screening API"]
 ```
 
 ## Results
 
 | Evaluation | ROC-AUC | What it shows |
 |---|---:|---|
-| FF++ test, EfficientNet-B0 baseline | **0.9844** | Shipped model on the in-domain test split |
-| FF++ test, dual-stream VTT ablation | 0.9332 | Fusion trailed the baseline |
-| Untouched Celeb-DF v2, EfficientNet-B0 | **0.7539** | Cross-dataset performance drop |
+| FF++ test, EfficientNet-B0 baseline | **0.9844** | Single-clip in-domain test (shipped model) |
+| FF++ test, dual-stream VTT ablation | 0.9332 | Single-clip test; fusion trailed baseline |
+| Untouched Celeb-DF v2, EfficientNet-B0 | **0.7539** | Overlapping-clip (`top_k_mean`) cross-dataset drop |
 
-**Failure is measurable:** on Celeb-DF v2, the shipped threshold (0.64) flagged 80 of 178 real videos (45%) as manipulated. At the stricter threshold chosen for 95% fake recall on FF++ validation (0.83), the false-positive rate rose from 2.14% to 26.40%.
+**Failure is measurable:** with the same overlapping-clip scoring on both splits, ROC-AUC fell from **0.9896** on FF++ validation to **0.7539** on Celeb-DF v2 (−0.2357). On Celeb-DF v2, the shipped threshold (`0.64`) flagged **80 of 178 real videos (44.9%, ~45%)** as manipulated (vs 10 of 140, 7.1%, on FF++ validation). At the stricter threshold chosen for 95% fake recall on FF++ validation (`0.83`), the false-positive rate rose from 2.14% on FF++ validation to **26.40%** on Celeb-DF v2.
 
-Separately, one self-recorded night-time webcam clip, which was real, scored 0.968 and was flagged as manipulated. This is a single example, not a rate.
+Separately, one self-recorded night-time webcam clip, which was real, scored `0.968` and was flagged as manipulated. This is a single example, not a rate.
 
-## Dashboard
+## Dashboard and demo
 
-[Open the results dashboard](https://veritasscan-beryl.vercel.app). The hosted page is read-only; live uploads are not connected.
+- **Results dashboard:** [Open on Vercel](https://veritasscan-beryl.vercel.app) (read-only; live uploads are not connected).
+- **60-second demo video:** not published yet ([script ready](docs/demo_and_cv.md#60-second-demo-script)).
 
 ## Limitations
 

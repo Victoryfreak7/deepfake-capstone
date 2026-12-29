@@ -5,7 +5,6 @@
 
 ## 2. Configs & Artifact Directories
 - `configs/default.yaml` — Base Haar pipeline config (`ml/results/`).
-- `configs/dfdc_local.yaml` — Low-RAM Apple Silicon (MPS `bfloat16`, `batch_size=1`, `grad_accum=8`) local DFDC config.
 - `configs/ffpp_celebdf_template.yaml` — YuNet template for zero-shot `FaceForensics++ → Celeb-DF v2` evaluation (`ml/results_cross_dataset/`).
 - `configs/scaleup_kaggle.yaml` — YuNet scale-up config for larger diverse Kaggle datasets (see [docs/kaggle_scaleup.md](kaggle_scaleup.md)).
 - Saved benchmark outputs:
