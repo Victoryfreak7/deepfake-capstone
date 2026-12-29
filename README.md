@@ -6,7 +6,7 @@
 
 A deepfake-screening service and evaluation study that measures how an in-domain score changes on unseen data. Scores are screening signals, never forensic proof.
 
-[**Results dashboard**](https://veritasscan-beryl.vercel.app) · [Protocol report](ml/results_protocol_v1/protocol_v1_report.md) · [Model card](ml/MODEL_CARD.md)
+[**Live demo**](https://veritasscan-beryl.vercel.app) · [API health](https://veritasscan-api.vercel.app/v1/health) · [Protocol report](ml/results_protocol_v1/protocol_v1_report.md) · [Model card](ml/MODEL_CARD.md)
 
 </div>
 
@@ -34,14 +34,14 @@ flowchart LR
 
 Separately, one self-recorded night-time webcam clip, which was real, scored `0.968` and was flagged as manipulated. This is a single example, not a rate.
 
-## Dashboard and demo
+## Live demo
 
-- **Results dashboard:** [Open on Vercel](https://veritasscan-beryl.vercel.app) (read-only; live uploads are not connected).
+- **Web app (uploads + results dashboard):** [Open on Vercel](https://veritasscan-beryl.vercel.app) — sign in, upload a ≤60s `.mp4`/`.mov`/`.webm` clip directly to private storage, run `YuNet + EfficientNet-B0` FP32 ONNX screening on Vercel Container (`veritasscan-api`), inspect segment scores, and delete anytime.
 - **60-second demo video:** not published yet ([script ready](docs/demo_and_cv.md#60-second-demo-script)).
 
 ## Limitations
 
-- The dashboard does not provide live upload inference. Local uploads require the API and ONNX worker.
+- Cold starts on the scale-to-zero container backend add a short startup delay on the first request after idle; hosted mode runs inference inline (up to 300s) instead of Redis/RQ (`docker-compose.yml` runs the full Redis/RQ stack locally).
 - Celeb-DF v2 is now a sealed evaluation set. Any model changes must be evaluated on a **new external test set**; tuning against Celeb-DF v2 would contaminate this result.
 - Visual-only screening can fail under dataset shift, night lighting, compression, low resolution, and unseen generators. Scores are not legal or forensic evidence.
 - FF++ and Celeb-DF v2 are restricted to non-commercial academic/research use.
