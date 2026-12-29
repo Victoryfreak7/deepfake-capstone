@@ -1,15 +1,19 @@
-# Demo Script & Grounded CV Bullets
+# Demo Script and CV Bullets
 
-> **Rule:** Every metric in your CV bullets, report, and demo comes strictly from saved JSON artifacts in `ml/results_protocol_v1/` (promoted Protocol v1 FF++ → Celeb-DF v2 study), `ml/results/` (v1 DFDC Haar dev evidence), and `ml/results_v2/` (v2 DFDC YuNet dev evidence). Never claim SOTA, legal/forensic proof, or unverified numbers.
+## 60-second demo script
 
-## 1. 90-Second Demo Script (Consented Clips Only)
-- **0:00–0:15 (Problem & Honest Framing):** "Deepfake detectors routinely report 98%+ on a single dataset yet break under dataset shift or identity leakage. I built VeritasScan: a reproducible screening platform that audits leakage, exposes cross-dataset failure, and treats every prediction as statistical evidence—never forensic proof."
-- **0:15–0:35 (Benchmarks Tab, Sign-in, Consent & Upload Guard):** Open the public **Benchmarks** tab (`GET /v1/benchmarks`, zero auth needed) and point straight at the headline **Protocol v1** card: **`0.9896` FF++ val → `0.7539` untouched Celeb-DF v2 (`Δ = −0.2357`)**, `100%` YuNet face coverage (`1,218/1,218`), plus why the simpler `EfficientNet-B0` baseline beat `DualStreamVTT` (`0.9900` vs `0.9554` val AUC). Sign in, check the consent box, upload a short consented `.mp4`/`.mov`/`.webm` clip, and note magic-byte + `ffprobe` validation (`<=60s`, `<=1080p`, `<=60fps`) + **C2PA Content Credentials** inspection.
-- **0:35–0:65 (Results, Release Contract & Clickable Timeline):** Show the completed result card (`Likely Manipulated` / `Uncertain` / `Likely Authentic`) from **`baseline-v3-ffpp-celebdf`** (`YuNet + EfficientNet-B0` FP32 ONNX, `thr=0.64`), clickable suspicious-segment timeline seeking the private player, C2PA badge, and schema-validated plain-language explanation citing exact returned timestamps.
-- **0:65–0:90 (Failure Modes, Deletion & Integrity):** Show `no_face` on a blank clip, point to the honest **About / Limits** tab (cross-dataset drop, real MacBook `.mov` OOD domain shift, non-commercial research dataset license), click **`Delete Upload & Result`** for instant DB + storage cleanup, and briefly open `/v1/model-release` to show the SHA-256 artifact lock.
+- **0:00–0:10 — Problem:** “I measured why deepfake detectors fail. A model can score near 0.99 in-domain and fall sharply on unseen data.”
+- **0:10–0:25 — Dashboard:** Open the [results dashboard](https://veritasscan-beryl.vercel.app), show the FF++ and Celeb-DF v2 results, and clarify that this hosted page is a read-only dashboard.
+- **0:25–0:40 — System:** Walk through the upload architecture and explain that the local service validates uploads, queues inference asynchronously, and deletes stored media.
+- **0:40–0:52 — Failure:** Show the 0.9896 to 0.7539 ROC-AUC drop, the 26.40% Celeb-DF false-positive rate at the selected operating point, and the 45% night-time false-positive rate. Say plainly that night-time footage can be mislabeled.
+- **0:52–1:00 — Limit:** “Celeb-DF v2 stays untouched for future tuning. The next model iteration needs a new external test set.”
 
-## 2. CV Bullets (Generated Strictly From Saved JSON Artifacts)
-- Designed and executed a frozen cross-dataset deepfake evaluation protocol (`PyTorch`, `OpenCV YuNet`, `ONNX Runtime`): trained strictly on official **FaceForensics++ `c23`** splits (`3,600` train [`720` real, `2,880` fake], `700` val, `700` test; naive random splitting leaks `5,263/5,518` videos across `530` groups) and scored untouched **Celeb-DF v2** (`518` videos) **once** behind SHA-256 release locks (`baseline-v3-ffpp-celebdf`), measuring **`0.9896 [0.9826, 0.9953]` → `0.7539 [0.7124, 0.7949]` ROC-AUC (`−0.2357`)**, PR-AUC `0.9975 → 0.8585`, and FPR jumping `2.14% → 26.40%` at the val ≥95%-recall threshold (`0.829718`) with `100%` face coverage (`1,218/1,218`, `0` `no_face`).
-- Demonstrated empirically why simple baselines outperform over-parameterized fusion under limited data: **`YuNet + EfficientNet-B0`** beat `DualStreamVTT` (`mode=fused`) on FF++ (`0.9900` vs `0.9554` val AUC; `0.9844` vs `0.9332` test AUC; ECE `0.0491` vs `0.1774`), confirming earlier 3-seed DFDC ablations (`appearance_only` `0.8880 ± 0.0096` vs `fused` `0.8594 ± 0.0375`, `motion_only` collapsed to majority-class `0.6542 ± 0.0450`) and replacing Haar (`8 val / 4 test` `no_face`, `26/60` `height_240` failures) with YuNet (`0` `no_face`).
-- Audited robustness, calibration, saliency, and real-world domain shift: 11 `ffmpeg`/perturbation sweeps (`clean` `0.9014` → `crf_40` `0.7415` AUC), validation temperature scaling (`T=4.366096`, small-val over-smoothing worsened ECE `0.1182 → 0.1973`), gradient saliency (`2/3` top FPs were Haar non-face crops), and self-recorded MacBook `.mov` OOD clips (`v3` baseline: `0.6262` daytime `uncertain`, `0.9680` night-lighting false positive).
-- Built a hardened async video-screening service (`FastAPI`, `PostgreSQL`, `Redis/RQ`, `MinIO/S3`, `React/TypeScript`, `Docker`, GitHub Actions CI) with magic-byte + `ffprobe` validation, `slowapi` rate limiting, `c2pa-python` provenance reading, SHA-256 fail-closed model release checks (`/v1/model-release`), schema-validated LLM explanations, 24h auto-expiry + permanent delete, and CPU-benchmarked ONNX (`baseline_v3_ffpp.onnx` FP32 `15.29 MB`, `15s` batch `p95 = 687.09 ms` on `Linux x86_64`, ~2.6× faster than v1 VTT; INT8 `4.19 MB` was ~12× slower at `8105.95 ms`).
+## CV bullets
+
+- Built an async deepfake-screening service (FastAPI, Redis/RQ, PostgreSQL, React, ONNX Runtime, Docker) with validated uploads and automatic deletion.
+- Evaluated cross-dataset generalisation (FaceForensics++ → Celeb-DF v2): ROC-AUC fell from 0.99 in-domain to 0.75 on unseen data.
+- Shipped an EfficientNet-B0 baseline after it outperformed a dual-stream transformer (0.98 vs 0.93 test AUC).
+
+## Evaluation guardrail
+
+Celeb-DF v2 was evaluated once under the frozen Protocol v1 and must remain untouched. Further model development should use a new external test set; no model tuning was performed as part of this documentation update.
