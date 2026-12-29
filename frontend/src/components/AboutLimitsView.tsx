@@ -79,8 +79,11 @@ export default function AboutLimitsView() {
             <span className="font-mono tabular-nums">2,880</span> fake train videos). While FF++
             validation reached <strong className="text-zinc-100">0.9896 ROC-AUC</strong>, single-shot
             transfer to untouched Celeb-DF v2 dropped to{" "}
-            <strong className="text-amber-200">0.7539 ROC-AUC</strong> (−0.2357)—demonstrating
-            real generalization limits on unseen generators.
+            <strong className="text-amber-200">0.7539 ROC-AUC</strong> (−0.2357): at the shipped{" "}
+            <span className="font-mono">0.64</span> threshold, <strong>80 of 178 real videos (44.9%)</strong>{" "}
+            were flagged as manipulated (26.40% even at the stricter <span className="font-mono">0.83</span>{" "}
+            threshold). One self-recorded real night-time webcam clip also scored{" "}
+            <span className="font-mono text-rose-200">0.968</span> (single example, not a rate).
           </p>
           <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
             FaceForensics++ and Celeb-DF v2 weights are for{" "}

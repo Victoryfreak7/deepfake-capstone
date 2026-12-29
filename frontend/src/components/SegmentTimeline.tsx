@@ -200,11 +200,18 @@ export default function SegmentTimeline({
 
       {/* Interactive visual horizontal risk timeline bar */}
       <div
-        role="group"
+        role="region"
+        tabIndex={0}
         aria-label="Interactive horizontal segment risk timeline"
-        className="overflow-x-hidden rounded-lg border border-white/[0.08] bg-[#18181b] p-3"
+        className="vs-table-scroll rounded-lg border border-white/[0.08] bg-[#18181b] p-3"
       >
-        <div className="relative w-full select-none" style={{ height: `${trackHeightPx}px` }}>
+        <div
+          className="relative select-none"
+          style={{
+            height: `${trackHeightPx}px`,
+            minWidth: positioned.length > 18 ? `${positioned.length * 28}px` : "100%",
+          }}
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 rounded border border-white/[0.06] bg-[#121214]"
@@ -258,7 +265,12 @@ export default function SegmentTimeline({
           )}
         </div>
 
-        <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500">
+        <div
+          className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500"
+          style={{
+            minWidth: positioned.length > 18 ? `${positioned.length * 28}px` : "100%",
+          }}
+        >
           <span>0.00s</span>
           <span>{(totalDuration / 2).toFixed(2)}s</span>
           <span>{totalDuration.toFixed(2)}s</span>

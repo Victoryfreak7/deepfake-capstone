@@ -582,7 +582,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#141416] text-zinc-100 lg:flex">
+    <div className="vs-shell-bg min-h-screen text-zinc-100 lg:flex">
       <a
         href="#main-content"
         className="visually-hidden rounded bg-[#b8a9f5] px-3 py-2 font-semibold text-[#141416] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50"
@@ -590,8 +590,8 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* Left Sidebar Navigation (responsive top bar on <lg, fixed column on lg+) */}
-      <aside className="border-b border-white/[0.08] bg-[#161619] lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-b-0">
+      {/* Left Sidebar Navigation (smooth horizontal strip on <lg, fixed column on lg+) */}
+      <aside className="border-b border-white/[0.08] bg-[#141418]/90 backdrop-blur-md lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-b-0">
         <div className="p-4 lg:p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -631,7 +631,10 @@ export default function App() {
             )}
           </div>
 
-          <nav aria-label="Workspace navigation" className="mt-4 flex flex-wrap gap-1.5 lg:mt-7 lg:flex-col">
+          <nav
+            aria-label="Workspace navigation"
+            className="vs-h-scroll mt-4 flex flex-nowrap gap-1.5 snap-x lg:mt-7 lg:flex-col lg:overflow-visible lg:pb-0"
+          >
             {navItems.map((item) => {
               const isCurrent = activeTab === item.id;
               return (
@@ -640,10 +643,10 @@ export default function App() {
                   type="button"
                   aria-current={isCurrent ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex min-h-10 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors lg:w-full ${
+                  className={`flex min-h-10 shrink-0 snap-start items-center justify-between gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs font-medium transition-all lg:w-full ${
                     isCurrent
-                      ? "border-[#a78bfa]/30 bg-[#a78bfa]/14 text-[#e5deff]"
-                      : "border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
+                      ? "border-[#a78bfa]/35 bg-[#a78bfa]/15 text-[#ebe5ff] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">

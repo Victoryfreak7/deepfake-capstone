@@ -29,7 +29,7 @@ function renderRunRow(
 ) {
   return (
     <tr key={label} className="border-t border-white/[0.06]">
-      <td className="py-3 pr-4 text-xs font-medium text-zinc-100">{label}</td>
+      <td className="vs-sticky-col py-3 pl-3 pr-4 text-xs font-medium text-zinc-100">{label}</td>
       <td className="py-3 pr-4 font-mono text-[11px] text-zinc-400">{detector}</td>
       {run ? (
         <>
@@ -103,7 +103,7 @@ function OnnxSectionCard({
     report.fp32_benchmark?.peak_rss_mb ?? report.int8_benchmark?.peak_rss_mb ?? null;
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5">
+    <div className="vs-card rounded-2xl p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
@@ -161,11 +161,16 @@ function OnnxSectionCard({
       </div>
 
       {profileKeys.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={`${title} latency benchmark table`}
+          className="vs-table-scroll mt-4"
+        >
+          <table className="vs-table w-full min-w-[380px] text-left">
             <thead>
               <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                <th className="pb-2 pr-4 font-medium">Profile</th>
+                <th className="vs-sticky-col pb-2 pl-2 pr-4 font-medium">Profile</th>
                 <th className="pb-2 pr-4 font-medium">Clips</th>
                 <th className="pb-2 pr-4 font-medium">FP32 p50 / p95 (ms)</th>
                 <th className="pb-2 font-medium">INT8 p50 / p95 (ms)</th>
@@ -178,7 +183,7 @@ function OnnxSectionCard({
                 const clips = fp?.batch_clips ?? q8?.batch_clips;
                 return (
                   <tr key={key} className="border-t border-white/[0.06]">
-                    <td className="py-2.5 pr-4 font-mono text-xs text-zinc-200">{key}</td>
+                    <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-mono text-xs text-zinc-200">{key}</td>
                     <td className="py-2.5 pr-4 font-mono text-xs tabular-nums text-zinc-400">
                       {clips ?? "—"}
                     </td>
@@ -322,17 +327,17 @@ export default function BenchmarksView() {
       {p1Val && p1Ext && p1Man ? (
         <section
           aria-label="Protocol v1 cross-dataset evaluation"
-          className="rounded-xl border border-[#b8a9f5]/30 bg-[#18181b] p-5"
+          className="vs-card-featured rounded-2xl p-5 sm:p-6"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
-                Protocol v1 · Primary Cross-Dataset Study (Untouched Once)
+              <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
+                I Measured Why Deepfake Detectors Fail · Protocol v1
               </p>
-              <h3 className="font-display mt-0.5 text-2xl text-zinc-100">
-                FaceForensics++ Validation &rarr; Celeb-DF v2
+              <h3 className="font-display mt-1 text-2xl sm:text-3xl text-zinc-50">
+                FaceForensics++ Validation &rarr; Untouched Celeb-DF v2
               </h3>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
                 Release <span className="font-mono text-zinc-200">{p1Man.release_id}</span> ·
                 commit <span className="font-mono text-zinc-300">{p1Man.git_commit.slice(0, 7)}</span>{" "}
                 · val-F1 thr <span className="font-mono text-zinc-200">{p1Man.threshold_f1}</span> ·
@@ -340,19 +345,69 @@ export default function BenchmarksView() {
                 <span className="font-mono text-zinc-200">
                   {p1Man.threshold_recall_target.toFixed(4)}
                 </span>{" "}
-                · metrics conditional on scored videos.
+                · Celeb-DF v2 evaluated once and sealed.
               </p>
             </div>
-            <span className="rounded border border-emerald-400/25 bg-emerald-400/12 px-2.5 py-1 font-mono text-[10px] tracking-wider text-emerald-200 uppercase">
+            <span className="rounded-full border border-emerald-400/25 bg-emerald-400/12 px-3 py-1 font-mono text-[10px] tracking-wider text-emerald-200 uppercase">
               100% Face Coverage
             </span>
           </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left">
+          {/* Horizontal snap KPI strip on mobile, 4-col grid on xl+ */}
+          <div className="vs-kpi-strip mt-5" aria-label="Headline Protocol v1 metrics">
+            <div className="rounded-xl border border-white/[0.08] bg-[#141418]/85 p-4">
+              <p className="font-mono text-[10px] tracking-[0.14em] text-zinc-400 uppercase">
+                FF++ Val ROC-AUC
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-emerald-200">
+                {fmt(p1Val.metrics_at_f1_threshold.roc_auc)}
+              </p>
+              <p className="mt-1 text-[11px] text-zinc-500">In-domain (700 clips)</p>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-[#141418]/85 p-4">
+              <p className="font-mono text-[10px] tracking-[0.14em] text-zinc-400 uppercase">
+                Celeb-DF v2 AUC
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-amber-200">
+                {fmt(p1Ext.metrics_at_f1_threshold.roc_auc)}
+              </p>
+              <p className="mt-1 text-[11px] text-zinc-500">Unseen, run once (518 clips)</p>
+            </div>
+            <div className="rounded-xl border border-rose-400/20 bg-rose-400/[0.05] p-4">
+              <p className="font-mono text-[10px] tracking-[0.14em] text-rose-200/80 uppercase">
+                Generalization Drop
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-rose-300">
+                {(
+                  p1Ext.metrics_at_f1_threshold.roc_auc -
+                  p1Val.metrics_at_f1_threshold.roc_auc
+                ).toFixed(4)}
+              </p>
+              <p className="mt-1 text-[11px] text-rose-200/60">Ext &minus; Val ROC-AUC</p>
+            </div>
+            <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-4">
+              <p className="font-mono text-[10px] tracking-[0.14em] text-amber-200/80 uppercase">
+                FPR @ 0.64 Thr
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-amber-200">
+                {fmtPct(p1Ext.metrics_at_f1_threshold.fpr, 1)}
+              </p>
+              <p className="mt-1 text-[11px] text-amber-200/65">
+                80 / 178 real Celeb-DF flagged
+              </p>
+            </div>
+          </div>
+
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Protocol v1 summary metrics table"
+            className="vs-table-scroll mt-5"
+          >
+            <table className="vs-table w-full min-w-[700px] text-left">
               <thead>
                 <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                  <th className="pb-2 pr-4 font-medium">Metric</th>
+                  <th className="vs-sticky-col pb-2 pl-2 pr-4 font-medium">Metric</th>
                   <th className="pb-2 pr-4 font-medium">FF++ Val ({p1Val.scored_videos})</th>
                   <th className="pb-2 pr-4 font-medium">
                     Celeb-DF v2 Once ({p1Ext.scored_videos})
@@ -362,7 +417,9 @@ export default function BenchmarksView() {
               </thead>
               <tbody className="font-mono text-xs tabular-nums">
                 <tr className="border-t border-white/[0.06]">
-                  <td className="py-2.5 pr-4 font-sans text-zinc-200">Coverage / no_face</td>
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans text-zinc-200">
+                    Coverage / no_face
+                  </td>
                   <td className="py-2.5 pr-4 text-zinc-200">
                     {fmt(p1Val.coverage_rate)} / {fmt(p1Val.no_face_rate)}
                   </td>
@@ -372,7 +429,7 @@ export default function BenchmarksView() {
                   <td className="py-2.5 text-zinc-500">—</td>
                 </tr>
                 <tr className="border-t border-white/[0.06]">
-                  <td className="py-2.5 pr-4 font-sans font-medium text-zinc-100">
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans font-medium text-zinc-100">
                     ROC-AUC (95% CI)
                   </td>
                   <td className="py-2.5 pr-4 text-emerald-200">
@@ -393,7 +450,9 @@ export default function BenchmarksView() {
                   </td>
                 </tr>
                 <tr className="border-t border-white/[0.06]">
-                  <td className="py-2.5 pr-4 font-sans text-zinc-200">PR-AUC (95% CI)</td>
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans text-zinc-200">
+                    PR-AUC (95% CI)
+                  </td>
                   <td className="py-2.5 pr-4 text-zinc-200">
                     {fmt(p1Val.metrics_at_f1_threshold.pr_auc)} [
                     {fmt(p1Val.bootstrap_95_ci_at_f1_threshold.pr_auc?.low)},{" "}
@@ -412,7 +471,9 @@ export default function BenchmarksView() {
                   </td>
                 </tr>
                 <tr className="border-t border-white/[0.06]">
-                  <td className="py-2.5 pr-4 font-sans text-zinc-200">F1 @ val-F1 thr</td>
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans text-zinc-200">
+                    F1 @ val-F1 thr (0.64)
+                  </td>
                   <td className="py-2.5 pr-4 text-zinc-200">
                     {fmt(p1Val.metrics_at_f1_threshold.f1)}
                   </td>
@@ -427,7 +488,27 @@ export default function BenchmarksView() {
                   </td>
                 </tr>
                 <tr className="border-t border-white/[0.06]">
-                  <td className="py-2.5 pr-4 font-sans text-zinc-200">
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans text-zinc-200">
+                    FPR @ val-F1 thr (0.64)
+                  </td>
+                  <td className="py-2.5 pr-4 text-zinc-200">
+                    {fmtPct(p1Val.metrics_at_f1_threshold.fpr, 1)} (10/140)
+                  </td>
+                  <td className="py-2.5 pr-4 text-rose-300 font-semibold">
+                    {fmtPct(p1Ext.metrics_at_f1_threshold.fpr, 1)} (80/178)
+                  </td>
+                  <td className="py-2.5 text-rose-300">
+                    +
+                    {(
+                      (p1Ext.metrics_at_f1_threshold.fpr -
+                        p1Val.metrics_at_f1_threshold.fpr) *
+                      100
+                    ).toFixed(1)}
+                    {" "}pp
+                  </td>
+                </tr>
+                <tr className="border-t border-white/[0.06]">
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans text-zinc-200">
                     FPR @ val &ge;95% recall thr
                   </td>
                   <td className="py-2.5 pr-4 text-zinc-200">
@@ -445,59 +526,92 @@ export default function BenchmarksView() {
                         p1Val.metrics_at_recall_target.fpr) *
                       100
                     ).toFixed(2)}
-                    %
+                    {" "}pp
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-5">
             <p className="mb-2 font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
               Per-Manipulation Breakdown (vs All Real Videos in Split)
             </p>
-            <table className="w-full min-w-[540px] text-left">
-              <thead>
-                <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                  <th className="pb-1.5 pr-4 font-medium">Split</th>
-                  <th className="pb-1.5 pr-4 font-medium">Manipulation</th>
-                  <th className="pb-1.5 pr-4 font-medium">Scored</th>
-                  <th className="pb-1.5 pr-4 font-medium">ROC-AUC</th>
-                  <th className="pb-1.5 pr-4 font-medium">PR-AUC</th>
-                  <th className="pb-1.5 font-medium">Recall @ val-F1 thr</th>
-                </tr>
-              </thead>
-              <tbody className="font-mono text-xs tabular-nums">
-                {Object.entries(p1Val.per_manipulation_type).map(([m, st]) => (
-                  <tr key={`val-${m}`} className="border-t border-white/[0.06]">
-                    <td className="py-2 pr-4 text-zinc-400">FF++ val</td>
-                    <td className="py-2 pr-4 text-zinc-100">{m}</td>
-                    <td className="py-2 pr-4 text-zinc-300">
-                      {st.scored_fake_videos}/{st.total_fake_videos}
-                    </td>
-                    <td className="py-2 pr-4 text-emerald-200">{fmt(st.roc_auc)}</td>
-                    <td className="py-2 pr-4 text-zinc-200">{fmt(st.pr_auc)}</td>
-                    <td className="py-2 text-zinc-200">{fmt(st.recall_at_f1_thr)}</td>
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Per-manipulation breakdown table"
+              className="vs-table-scroll"
+            >
+              <table className="vs-table w-full min-w-[660px] text-left">
+                <thead>
+                  <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+                    <th className="vs-sticky-col pb-1.5 pl-2 pr-4 font-medium">Manipulation</th>
+                    <th className="pb-1.5 pr-4 font-medium">Split</th>
+                    <th className="pb-1.5 pr-4 font-medium">Scored</th>
+                    <th className="pb-1.5 pr-4 font-medium">ROC-AUC</th>
+                    <th className="pb-1.5 pr-4 font-medium">PR-AUC</th>
+                    <th className="pb-1.5 font-medium">Recall @ 0.64</th>
                   </tr>
-                ))}
-                {Object.entries(p1Ext.per_manipulation_type).map(([m, st]) => (
-                  <tr key={`ext-${m}`} className="border-t border-white/[0.06]">
-                    <td className="py-2 pr-4 text-zinc-400">Celeb-DF v2</td>
-                    <td className="py-2 pr-4 text-amber-200">{m}</td>
-                    <td className="py-2 pr-4 text-zinc-300">
-                      {st.scored_fake_videos}/{st.total_fake_videos}
-                    </td>
-                    <td className="py-2 pr-4 text-amber-200">{fmt(st.roc_auc)}</td>
-                    <td className="py-2 pr-4 text-zinc-200">{fmt(st.pr_auc)}</td>
-                    <td className="py-2 text-zinc-200">{fmt(st.recall_at_f1_thr)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="font-mono text-xs tabular-nums">
+                  {Object.entries(p1Val.per_manipulation_type).map(([m, st]) => (
+                    <tr key={`val-${m}`} className="border-t border-white/[0.06]">
+                      <td className="vs-sticky-col py-2.5 pl-2 pr-4 text-zinc-100">{m}</td>
+                      <td className="py-2.5 pr-4 text-zinc-400">FF++ val</td>
+                      <td className="py-2.5 pr-4 text-zinc-300">
+                        {st.scored_fake_videos}/{st.total_fake_videos}
+                      </td>
+                      <td className="py-2.5 pr-4 text-emerald-200">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-12">{fmt(st.roc_auc)}</span>
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-24 overflow-hidden rounded-full bg-white/[0.08]"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-emerald-400/75"
+                              style={{ width: `${Math.round((st.roc_auc ?? 0) * 100)}%` }}
+                            />
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-4 text-zinc-200">{fmt(st.pr_auc)}</td>
+                      <td className="py-2.5 text-zinc-200">{fmt(st.recall_at_f1_thr)}</td>
+                    </tr>
+                  ))}
+                  {Object.entries(p1Ext.per_manipulation_type).map(([m, st]) => (
+                    <tr key={`ext-${m}`} className="border-t border-white/[0.06] bg-amber-400/[0.03]">
+                      <td className="vs-sticky-col py-2.5 pl-2 pr-4 text-amber-200">{m}</td>
+                      <td className="py-2.5 pr-4 text-zinc-400">Celeb-DF v2</td>
+                      <td className="py-2.5 pr-4 text-zinc-300">
+                        {st.scored_fake_videos}/{st.total_fake_videos}
+                      </td>
+                      <td className="py-2.5 pr-4 text-amber-200">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-12">{fmt(st.roc_auc)}</span>
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-24 overflow-hidden rounded-full bg-white/[0.08]"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-amber-400/80"
+                              style={{ width: `${Math.round((st.roc_auc ?? 0) * 100)}%` }}
+                            />
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-4 text-zinc-200">{fmt(st.pr_auc)}</td>
+                      <td className="py-2.5 text-zinc-200">{fmt(st.recall_at_f1_thr)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
           <p className="mt-3 text-xs text-zinc-400">
-            The FF++ validation &rarr; unseen Celeb-DF v2 shift is the primary generalization
-            result. Training &amp; evaluation used academic/non-commercial research datasets.
+            Scroll wide tables horizontally on narrow screens — row labels stay pinned. Training &amp;
+            evaluation used non-commercial academic research datasets.
           </p>
         </section>
       ) : (
@@ -517,7 +631,7 @@ export default function BenchmarksView() {
       {/* v1 (Haar) vs v2 (YuNet) comparison table */}
       <section
         aria-labelledby="v1-v2-heading"
-        className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5"
+        className="vs-card rounded-2xl p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -528,16 +642,21 @@ export default function BenchmarksView() {
               v1 (Haar) vs. v2 (YuNet) on DFDC Sample Split
             </h3>
           </div>
-          <span className="rounded border border-white/[0.08] bg-[#141416] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
+          <span className="rounded-full border border-white/[0.08] bg-[#141416] px-2.5 py-1 font-mono text-[10px] text-zinc-400">
             Val / Test No-Face Coverage
           </span>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="v1-v2-heading"
+          className="vs-table-scroll mt-4"
+        >
+          <table className="vs-table w-full min-w-[740px] text-left">
             <thead>
               <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                <th className="pb-2.5 pr-4 font-medium">Run</th>
+                <th className="vs-sticky-col pb-2.5 pl-3 pr-4 font-medium">Run</th>
                 <th className="pb-2.5 pr-4 font-medium">Detector</th>
                 <th className="pb-2.5 pr-4 font-medium">Val AUC</th>
                 <th className="pb-2.5 pr-4 font-medium">Test AUC</th>
@@ -566,7 +685,7 @@ export default function BenchmarksView() {
       <div className="grid gap-6 xl:grid-cols-12">
         <section
           aria-labelledby="ablation-heading"
-          className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5 xl:col-span-7"
+          className="vs-card rounded-2xl p-5 xl:col-span-7"
         >
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
             v1 Multi-Seed Ablation (Haar · ViT-Tiny)
@@ -577,11 +696,16 @@ export default function BenchmarksView() {
 
           {v1.ablation ? (
             <>
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-labelledby="ablation-heading"
+                className="vs-table-scroll mt-4"
+              >
+                <table className="vs-table w-full min-w-[540px] text-left">
                   <thead>
                     <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                      <th className="pb-2 pr-3 font-medium">Mode</th>
+                      <th className="vs-sticky-col pb-2 pl-2 pr-3 font-medium">Mode</th>
                       <th className="pb-2 pr-3 font-medium">ROC-AUC</th>
                       <th className="pb-2 pr-3 font-medium">F1</th>
                       <th className="pb-2 pr-3 font-medium">Spec</th>
@@ -592,7 +716,9 @@ export default function BenchmarksView() {
                   <tbody>
                     {ablationModes.map(([mode, stats]) => (
                       <tr key={mode} className="border-t border-white/[0.06]">
-                        <td className="py-2.5 pr-3 font-mono text-xs text-zinc-100">{mode}</td>
+                        <td className="vs-sticky-col py-2.5 pl-2 pr-3 font-mono text-xs text-zinc-100">
+                          {mode}
+                        </td>
                         <td className="py-2.5 pr-3 font-mono text-xs tabular-nums text-zinc-200">
                           {fmtMeanStd(stats.roc_auc)}
                         </td>
@@ -632,7 +758,7 @@ export default function BenchmarksView() {
 
         <section
           aria-labelledby="calibration-heading"
-          className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5 xl:col-span-5"
+          className="vs-card rounded-2xl p-5 xl:col-span-5"
         >
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
             Post-Hoc Temperature Scaling
@@ -707,12 +833,12 @@ export default function BenchmarksView() {
       {/* Out-of-distribution MacBook webcam diagnostic */}
       <section
         aria-labelledby="ood-heading"
-        className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5"
+        className="vs-card rounded-2xl p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-mono text-[10px] tracking-[0.16em] text-amber-300 uppercase">
-              Out-of-Distribution Diagnostic · Authentic MacBook Webcam Clip
+              Out-of-Distribution Diagnostic · Authentic MacBook Webcam Clips
             </p>
             <h3 id="ood-heading" className="font-display mt-0.5 text-xl text-zinc-100">
               Real-World Domain Shift Check
@@ -726,16 +852,21 @@ export default function BenchmarksView() {
               · {ood.note}.
             </p>
           </div>
-          <span className="rounded border border-rose-400/25 bg-rose-400/12 px-2.5 py-1 font-mono text-[10px] text-rose-200 uppercase">
+          <span className="rounded-full border border-rose-400/25 bg-rose-400/12 px-2.5 py-1 font-mono text-[10px] text-rose-200 uppercase">
             Domain Shift Warning
           </span>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[540px] text-left">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="ood-heading"
+          className="vs-table-scroll mt-4"
+        >
+          <table className="vs-table w-full min-w-[620px] text-left">
             <thead>
               <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                <th className="pb-2 pr-4 font-medium">Checkpoint</th>
+                <th className="vs-sticky-col pb-2 pl-2 pr-4 font-medium">Checkpoint</th>
                 <th className="pb-2 pr-4 font-medium">Detector</th>
                 <th className="pb-2 pr-4 font-medium">P(fake) on Real Webcam Clip</th>
                 <th className="pb-2 font-medium">Diagnostic Takeaway</th>
@@ -743,7 +874,7 @@ export default function BenchmarksView() {
             </thead>
             <tbody className="text-xs">
               <tr className="border-t border-white/[0.06]">
-                <td className="py-2.5 pr-4 font-medium text-zinc-200">v1 VTT Fused (seed 999)</td>
+                <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-200">v1 VTT Fused (seed 999)</td>
                 <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">haar</td>
                 <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-rose-300">
                   {fmtPct(ood.scores.v1_fused_seed999_haar, 2)}
@@ -751,7 +882,7 @@ export default function BenchmarksView() {
                 <td className="py-2.5 text-zinc-400">False positive on unseen real camera sensor</td>
               </tr>
               <tr className="border-t border-white/[0.06]">
-                <td className="py-2.5 pr-4 font-medium text-zinc-200">v1 Baseline EfficientNet-B0</td>
+                <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-200">v1 Baseline EfficientNet-B0</td>
                 <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">haar</td>
                 <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-rose-300">
                   {fmtPct(ood.scores.v1_baseline_haar, 2)}
@@ -759,7 +890,7 @@ export default function BenchmarksView() {
                 <td className="py-2.5 text-zinc-400">Overconfident on unseen real lighting</td>
               </tr>
               <tr className="border-t border-white/[0.06]">
-                <td className="py-2.5 pr-4 font-medium text-zinc-200">v2 Baseline EfficientNet-B0</td>
+                <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-200">v2 Baseline EfficientNet-B0</td>
                 <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">yunet</td>
                 <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-amber-200">
                   {fmtPct(ood.scores.v2_baseline_yunet, 2)}
@@ -769,7 +900,7 @@ export default function BenchmarksView() {
                 </td>
               </tr>
               <tr className="border-t border-white/[0.06]">
-                <td className="py-2.5 pr-4 font-medium text-zinc-200">v2 VTT Appearance-Only</td>
+                <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-200">v2 VTT Appearance-Only</td>
                 <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">yunet</td>
                 <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-rose-300">
                   {fmtPct(ood.scores.v2_appearance_only_yunet, 2)}
@@ -777,7 +908,7 @@ export default function BenchmarksView() {
                 <td className="py-2.5 text-zinc-400">False positive without diverse real training set</td>
               </tr>
               <tr className="border-t border-white/[0.06]">
-                <td className="py-2.5 pr-4 font-medium text-zinc-200">v2 VTT Fused</td>
+                <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-200">v2 VTT Fused</td>
                 <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">yunet</td>
                 <td className="py-2.5 pr-4 font-mono font-semibold tabular-nums text-rose-300">
                   {fmtPct(ood.scores.v2_fused_yunet, 2)}
@@ -786,7 +917,7 @@ export default function BenchmarksView() {
               </tr>
               {typeof ood.scores.v3_baseline_ffpp_yunet_top_k === "number" && (
                 <tr className="border-t border-white/[0.06] bg-[#b8a9f5]/[0.05]">
-                  <td className="py-2.5 pr-4 font-medium text-zinc-100">
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-100">
                     v3 Baseline EfficientNet-B0 (FF++ c23)
                   </td>
                   <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-300">yunet</td>
@@ -803,7 +934,7 @@ export default function BenchmarksView() {
               )}
               {typeof ood.scores.v3_vtt_fused_ffpp_yunet_top_k === "number" && (
                 <tr className="border-t border-white/[0.06]">
-                  <td className="py-2.5 pr-4 font-medium text-zinc-200">
+                  <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-medium text-zinc-200">
                     v3 VTT Fused (FF++ c23 ablation)
                   </td>
                   <td className="py-2.5 pr-4 font-mono text-[11px] text-zinc-400">yunet</td>
@@ -821,10 +952,17 @@ export default function BenchmarksView() {
             </tbody>
           </table>
         </div>
+        <p className="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/[0.05] px-3 py-2 text-xs text-rose-100/90">
+          <strong>Night-time failure (single example, not a rate):</strong> a separate self-recorded
+          authentic low-light MacBook webcam clip scored{" "}
+          <span className="font-mono font-semibold text-rose-200">0.968</span> on{" "}
+          <span className="font-mono">baseline-v3-ffpp-celebdf</span> and was flagged as
+          manipulated.
+        </p>
       </section>
 
       {/* ONNX deployment benchmarks */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <OnnxSectionCard
           title="v3 Promoted ONNX FP32 vs. INT8"
           subtitle="v3 FF++ Runtime (Linux x86_64)"
@@ -845,7 +983,7 @@ export default function BenchmarksView() {
       {/* Robustness under degradations */}
       <section
         aria-labelledby="robustness-heading"
-        className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5"
+        className="vs-card rounded-2xl p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -864,11 +1002,16 @@ export default function BenchmarksView() {
         </div>
 
         {v1.robustness && v1.robustness.conditions.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="robustness-heading"
+            className="vs-table-scroll mt-4"
+          >
+            <table className="vs-table w-full min-w-[680px] text-left">
               <thead>
                 <tr className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-                  <th className="pb-2 pr-4 font-medium">Condition</th>
+                  <th className="vs-sticky-col pb-2 pl-2 pr-4 font-medium">Condition</th>
                   <th className="pb-2 pr-4 font-medium">Evaluated</th>
                   <th className="pb-2 pr-4 font-medium">Face Failures</th>
                   <th className="pb-2 pr-4 font-medium">ROC-AUC</th>
@@ -880,7 +1023,7 @@ export default function BenchmarksView() {
               <tbody>
                 {v1.robustness.conditions.map((cond) => (
                   <tr key={cond.condition} className="border-t border-white/[0.06]">
-                    <td className="py-2.5 pr-4 font-mono text-xs text-zinc-100">
+                    <td className="vs-sticky-col py-2.5 pl-2 pr-4 font-mono text-xs text-zinc-100">
                       {cond.condition}
                     </td>
                     <td className="py-2.5 pr-4 font-mono text-xs tabular-nums text-zinc-300">
