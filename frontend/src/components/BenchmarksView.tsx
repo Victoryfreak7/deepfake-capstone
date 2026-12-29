@@ -103,7 +103,7 @@ function OnnxSectionCard({
     report.fp32_benchmark?.peak_rss_mb ?? report.int8_benchmark?.peak_rss_mb ?? null;
 
   return (
-    <div className="vs-card rounded-2xl p-5">
+    <div className="vs-card min-w-0 rounded-2xl p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
@@ -685,7 +685,7 @@ export default function BenchmarksView() {
       <div className="grid gap-6 xl:grid-cols-12">
         <section
           aria-labelledby="ablation-heading"
-          className="vs-card rounded-2xl p-5 xl:col-span-7"
+          className="vs-card min-w-0 rounded-2xl p-5 xl:col-span-7"
         >
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
             v1 Multi-Seed Ablation (Haar · ViT-Tiny)
@@ -758,7 +758,7 @@ export default function BenchmarksView() {
 
         <section
           aria-labelledby="calibration-heading"
-          className="vs-card rounded-2xl p-5 xl:col-span-5"
+          className="vs-card min-w-0 rounded-2xl p-5 xl:col-span-5"
         >
           <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
             Post-Hoc Temperature Scaling
