@@ -19,6 +19,7 @@ import {
 } from "./api";
 import AboutLimitsView from "./components/AboutLimitsView";
 import BenchmarksView from "./components/BenchmarksView";
+import ChapterBridge from "./components/ChapterBridge";
 import SegmentTimeline from "./components/SegmentTimeline";
 import type { JobRecord, JobStatus, SegmentScore, UserInfo, Verdict } from "./types";
 
@@ -575,10 +576,77 @@ export default function App() {
 
   const verdictInfo = activeJob?.result_json ? verdictMeta(activeJob.result_json.verdict) : null;
 
-  const navItems: { id: ActiveTab; label: string; eyebrow: string }[] = [
-    { id: "analyze", label: "Analyze", eyebrow: "01" },
-    { id: "benchmarks", label: "Benchmarks", eyebrow: "02" },
-    { id: "about", label: "About / Limits", eyebrow: "03" },
+  useEffect(() => {
+    const supportsScrollTargetGroup =
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("scroll-target-group: auto");
+
+    const sectionIds: { id: string; tab: ActiveTab }[] = [
+      { id: "section-analyze", tab: "analyze" },
+      { id: "section-benchmarks", tab: "benchmarks" },
+      { id: "section-about", tab: "about" },
+    ];
+
+    if (supportsScrollTargetGroup) {
+      const syncAria = () => {
+        const navLinks = document.querySelectorAll<HTMLAnchorElement>(".vs-scrollspy-nav a");
+        const activeLink = document.querySelector<HTMLAnchorElement>(
+          ".vs-scrollspy-nav a:target-current",
+        );
+        navLinks.forEach((link) => {
+          const isCurrent = link === activeLink;
+          link.setAttribute("aria-current", isCurrent ? "true" : "false");
+          if (isCurrent) {
+            const href = link.getAttribute("href") ?? "";
+            const match = sectionIds.find((item) => `#${item.id}` === href);
+            if (match) setActiveTab(match.tab);
+          }
+        });
+      };
+      syncAria();
+      document.addEventListener("scrollend", syncAria);
+      return () => document.removeEventListener("scrollend", syncAria);
+    }
+
+    const elements = sectionIds
+      .map((item) => document.getElementById(item.id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((entry) => entry.isIntersecting);
+        if (!visible) return;
+        const match = sectionIds.find((item) => item.id === visible.target.id);
+        if (!match) return;
+        setActiveTab(match.tab);
+        document.querySelectorAll<HTMLAnchorElement>(".vs-scrollspy-nav a").forEach((link) => {
+          const isCurrent = link.getAttribute("href") === `#${match.id}`;
+          link.classList.toggle("target-current", isCurrent);
+          link.setAttribute("aria-current", isCurrent ? "true" : "false");
+        });
+      },
+      { rootMargin: "-35% 0px -55% 0px", threshold: 0 },
+    );
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToSection = useCallback((targetId: string) => {
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+    if (targetId === "section-analyze") setActiveTab("analyze");
+    else if (targetId === "section-benchmarks") setActiveTab("benchmarks");
+    else if (targetId === "section-about") setActiveTab("about");
+  }, []);
+
+  const navItems: { id: ActiveTab; sectionId: string; label: string; eyebrow: string }[] = [
+    { id: "analyze", sectionId: "section-analyze", label: "Analyze", eyebrow: "01" },
+    { id: "benchmarks", sectionId: "section-benchmarks", label: "Benchmarks", eyebrow: "02" },
+    { id: "about", sectionId: "section-about", label: "About / Limits", eyebrow: "03" },
   ];
 
   return (
@@ -633,28 +701,23 @@ export default function App() {
 
           <nav
             aria-label="Workspace navigation"
-            className="vs-h-scroll mt-4 flex flex-nowrap gap-1.5 snap-x lg:mt-7 lg:flex-col lg:overflow-visible lg:pb-0"
+            className="vs-scrollspy-nav vs-h-scroll mt-4 flex flex-nowrap gap-1.5 snap-x lg:mt-7 lg:flex-col lg:overflow-visible lg:pb-0"
           >
             {navItems.map((item) => {
               const isCurrent = activeTab === item.id;
               return (
-                <button
+                <a
                   key={item.id}
-                  type="button"
-                  aria-current={isCurrent ? "page" : undefined}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`flex min-h-10 shrink-0 snap-start items-center justify-between gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs font-medium transition-all lg:w-full ${
-                    isCurrent
-                      ? "border-[#a78bfa]/35 bg-[#a78bfa]/15 text-[#ebe5ff] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      : "border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100"
-                  }`}
+                  href={`#${item.sectionId}`}
+                  aria-current={isCurrent ? "true" : "false"}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    scrollToSection(item.sectionId);
+                  }}
+                  className="flex min-h-10 shrink-0 snap-start items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-transparent px-3 py-2 text-left text-xs font-medium text-zinc-400 transition-all hover:bg-white/[0.05] hover:text-zinc-100 lg:w-full"
                 >
                   <span className="flex items-center gap-2.5">
-                    <span
-                      className={`font-mono text-[10px] tabular-nums ${
-                        isCurrent ? "text-[#b8a9f5]" : "text-zinc-600"
-                      }`}
-                    >
+                    <span className="vs-nav-eyebrow font-mono text-[10px] tabular-nums text-zinc-600">
                       {item.eyebrow}
                     </span>
                     <span>{item.label}</span>
@@ -664,7 +727,7 @@ export default function App() {
                       Live
                     </span>
                   )}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -700,7 +763,7 @@ export default function App() {
               {activeTab !== "analyze" && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab("analyze")}
+                  onClick={() => scrollToSection("section-analyze")}
                   className="min-h-9 w-full rounded-lg border border-[#a78bfa]/30 bg-[#a78bfa]/12 px-3 text-xs font-medium text-[#dcd4ff] hover:bg-[#a78bfa]/20"
                 >
                   Go to Sign in
@@ -715,14 +778,16 @@ export default function App() {
         {statusMessage}
       </div>
 
-      {/* Main Content Workspace */}
+      {/* Main Content Workspace — sequential single-page flow with horizontal chapter bridges */}
       <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8">
         <div className="mx-auto max-w-6xl">
-          {activeTab === "benchmarks" ? (
-            <BenchmarksView />
-          ) : activeTab === "about" ? (
-            <AboutLimitsView />
-          ) : !user ? (
+          <section
+            id="section-analyze"
+            tabIndex={-1}
+            aria-label="01 Analyze video clips"
+            className="scroll-mt-24 lg:scroll-mt-8"
+          >
+            {!user ? (
             <div className="space-y-6">
               <header className="space-y-1.5">
                 <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
@@ -1343,7 +1408,57 @@ export default function App() {
                 </div>
               </div>
             </div>
-          )}
+            )}
+          </section>
+
+          <ChapterBridge
+            currentEyebrow="01"
+            currentTitle="Analyze"
+            nextEyebrow="02"
+            nextTitle="Benchmarks"
+            nextDescription="Inspect Protocol v1 cross-dataset results (FF++ → untouched Celeb-DF v2), per-manipulation ROC-AUC bars, ablation tables, ONNX latency, and domain-shift diagnostics."
+            nextTargetId="section-benchmarks"
+            previewChips={["0.9896 → 0.7539 AUC", "44.9% FPR @ 0.64", "ONNX FP32 vs INT8"]}
+            onJump={scrollToSection}
+          />
+
+          <section
+            id="section-benchmarks"
+            tabIndex={-1}
+            aria-label="02 Benchmarks and diagnostics"
+            className="scroll-mt-24 lg:scroll-mt-8"
+          >
+            <BenchmarksView />
+          </section>
+
+          <ChapterBridge
+            currentEyebrow="02"
+            currentTitle="Benchmarks"
+            nextEyebrow="03"
+            nextTitle="About / Limits"
+            nextDescription="Review non-proof disclaimers, cross-dataset and night-time failure notes, non-commercial dataset licensing, and 24-hour privacy hygiene."
+            nextTargetId="section-about"
+            previewChips={["Non-proof notice", "Night-time 0.968", "24h auto-delete"]}
+            onJump={scrollToSection}
+          />
+
+          <section
+            id="section-about"
+            tabIndex={-1}
+            aria-label="03 About and screening limits"
+            className="scroll-mt-24 pb-8 lg:scroll-mt-8"
+          >
+            <AboutLimitsView />
+            <div className="mt-8 flex justify-end">
+              <button
+                type="button"
+                onClick={() => scrollToSection("section-analyze")}
+                className="min-h-10 rounded-lg border border-white/[0.1] bg-[#18181b] px-4 font-mono text-xs text-zinc-200 transition-colors hover:border-[#b8a9f5]/40 hover:text-[#e5deff]"
+              >
+                &uarr; Back to 01 Analyze
+              </button>
+            </div>
+          </section>
         </div>
       </main>
 
