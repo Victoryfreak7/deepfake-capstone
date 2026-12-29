@@ -9,6 +9,7 @@
 - `configs/ffpp_celebdf_template.yaml` — YuNet template for zero-shot `FaceForensics++ → Celeb-DF v2` evaluation (`ml/results_cross_dataset/`).
 - `configs/scaleup_kaggle.yaml` — YuNet scale-up config for larger diverse Kaggle datasets (see [docs/kaggle_scaleup.md](kaggle_scaleup.md)).
 - Saved benchmark outputs:
+  - `ml/results_protocol_v1/` — **Protocol v1 (YuNet, FF++ `c23` → untouched Celeb-DF v2)** results (`0.9896` → `0.7539` ROC-AUC, `0` `no_face`; promoted `baseline-v3-ffpp-celebdf`).
   - `ml/results/` — **v1 (Haar)** DFDC 400-video sample results (`train=281 [48 real, 233 fake]`, `val=59 [14 real, 45 fake]`, `test=60 [15 real, 45 fake]`; `244` unique `source_id` groups, `0` cross-split overlap; simulated naive random split leaks `152` videos across `55` groups).
   - `ml/results_v2/` — **v2 (YuNet)** DFDC 400-video sample results (`0 val / 0 test` `no_face`).
 
@@ -34,11 +35,8 @@ Never commit raw datasets, videos, `.npz` caches, `.pt`/`.onnx` weights, or `.en
    ```
    Trains `appearance_only`, `motion_only`, and `fused` (with auxiliary per-stream heads) across seeds `42`, `123`, `999` and writes `ablation.json` and `ablation.md`.
 
-4. **Zero-shot cross-dataset evaluation (`FaceForensics++ → Celeb-DF v2`, pending dataset access):**
-   ```bash
-   python -m ml.src.evaluation.cross_dataset --config configs/ffpp_celebdf_template.yaml
-   ```
-   Trains only on FaceForensics++ official splits and evaluates on the official Celeb-DF v2 test list without fine-tuning, writing `cross_dataset.json` and `cross_dataset.md`.
+4. **Frozen cross-dataset evaluation (`FaceForensics++ c23 → Celeb-DF v2`, completed in `ml/results_protocol_v1/`):**
+   See [docs/evaluation_protocol_v1.md](evaluation_protocol_v1.md) and `ml/src/evaluation/protocol_eval.py` (`--stage freeze-val` followed by single-shot `--stage external-once`). Legacy exploratory script: `python -m ml.src.evaluation.cross_dataset --config configs/ffpp_celebdf_template.yaml`.
 
 5. **Robustness & evasion evaluation via `ffmpeg`:**
    ```bash
