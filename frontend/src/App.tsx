@@ -650,7 +650,7 @@ export default function App() {
   ];
 
   return (
-    <div className="vs-shell-bg min-h-screen text-zinc-100 lg:flex">
+    <div className="vs-shell-bg min-h-screen text-zinc-100">
       <a
         href="#main-content"
         className="visually-hidden rounded bg-[#b8a9f5] px-3 py-2 font-semibold text-[#141416] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50"
@@ -658,50 +658,38 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* Left Sidebar Navigation (smooth horizontal strip on <lg, fixed column on lg+) */}
-      <aside className="border-b border-white/[0.08] bg-[#141418]/90 backdrop-blur-md lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-b-0">
-        <div className="p-4 lg:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#a78bfa]/30 bg-[#a78bfa]/12 text-[#b8a9f5]"
+      {/* Sleek Apple-style sticky frosted top navigation bar */}
+      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#111114]/78 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <a
+            href="#hero"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex shrink-0 items-center gap-2.5 text-zinc-100 transition-opacity hover:opacity-85"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-[#b8a9f5]/35 bg-[#a78bfa]/15 text-[#c8bcff]"
+            >
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                className="h-3.5 w-3.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
               >
-                <svg
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  className="h-4 w-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                >
-                  <rect x="3" y="3" width="14" height="14" rx="2.5" />
-                  <path d="M5.5 14.5L14.5 5.5" />
-                </svg>
-              </div>
-              <div>
-                <h1 className="font-display text-lg leading-tight font-normal text-zinc-100">
-                  VeritasScan
-                </h1>
-                <p className="font-mono text-[9px] tracking-[0.18em] text-zinc-500 uppercase">
-                  Evidence Screening Studio
-                </p>
-              </div>
-            </div>
-
-            {user && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="min-h-9 rounded-lg border border-white/[0.1] px-2.5 font-mono text-[11px] text-zinc-300 hover:bg-white/[0.05] lg:hidden"
-              >
-                Sign out
-              </button>
-            )}
-          </div>
+                <rect x="3" y="3" width="14" height="14" rx="2.5" />
+                <path d="M5.5 14.5L14.5 5.5" />
+              </svg>
+            </span>
+            <span className="font-display text-lg leading-none">VeritasScan</span>
+          </a>
 
           <nav
             aria-label="Workspace navigation"
-            className="vs-scrollspy-nav vs-h-scroll mt-4 flex flex-nowrap gap-1.5 snap-x lg:mt-7 lg:flex-col lg:overflow-visible lg:pb-0"
+            className="vs-scrollspy-nav vs-h-scroll flex flex-nowrap items-center gap-1 overflow-x-auto pb-0"
           >
             {navItems.map((item) => {
               const isCurrent = activeTab === item.id;
@@ -714,80 +702,124 @@ export default function App() {
                     e.preventDefault();
                     scrollToSection(item.sectionId);
                   }}
-                  className="flex min-h-10 shrink-0 snap-start items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-transparent px-3 py-2 text-left text-xs font-medium text-zinc-400 transition-all hover:bg-white/[0.05] hover:text-zinc-100 lg:w-full"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent px-3 text-xs font-medium text-zinc-400 transition-all hover:text-white"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <span className="vs-nav-eyebrow font-mono text-[10px] tabular-nums text-zinc-600">
-                      {item.eyebrow}
-                    </span>
-                    <span>{item.label}</span>
+                  <span className="vs-nav-eyebrow hidden font-mono text-[10px] tabular-nums text-zinc-500 sm:inline">
+                    {item.eyebrow}
                   </span>
-                  {item.id === "benchmarks" && (
-                    <span className="hidden rounded border border-white/[0.08] bg-[#141416] px-1.5 py-0.5 font-mono text-[9px] text-zinc-400 uppercase lg:inline">
-                      Live
-                    </span>
-                  )}
+                  <span>{item.label}</span>
                 </a>
               );
             })}
           </nav>
-        </div>
 
-        <div className="hidden border-t border-white/[0.08] p-5 lg:block">
-          {user ? (
-            <div className="space-y-3">
-              <div>
-                <p className="font-mono text-[10px] tracking-[0.16em] text-zinc-500 uppercase">
-                  Authenticated Session
-                </p>
-                <p className="mt-1 truncate text-xs text-zinc-200" title={user.email}>
-                  {user.email}
-                </p>
-              </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href="https://github.com/Victoryfreak7/deepfake-capstone"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden h-8 items-center rounded-full border border-white/[0.1] px-3 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/[0.2] hover:text-white sm:inline-flex"
+            >
+              GitHub
+            </a>
+            {user ? (
               <button
                 type="button"
                 onClick={handleLogout}
-                className="min-h-10 w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3 text-xs font-medium text-zinc-200 hover:border-white/[0.18] hover:bg-[#202025]"
+                className="h-8 rounded-full border border-white/[0.12] bg-white/[0.04] px-3 text-[11px] font-medium text-zinc-100 transition-colors hover:bg-white/[0.1]"
               >
                 Sign out
               </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <p className="font-mono text-[10px] tracking-[0.16em] text-zinc-500 uppercase">
-                Guest Mode
-              </p>
-              <p className="text-xs leading-relaxed text-zinc-400">
-                Benchmarks and methodology limits are public. Sign in on Analyze to upload clips.
-              </p>
-              {activeTab !== "analyze" && (
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("section-analyze")}
-                  className="min-h-9 w-full rounded-lg border border-[#a78bfa]/30 bg-[#a78bfa]/12 px-3 text-xs font-medium text-[#dcd4ff] hover:bg-[#a78bfa]/20"
-                >
-                  Go to Sign in
-                </button>
-              )}
-            </div>
-          )}
+            ) : (
+              <button
+                type="button"
+                onClick={() => scrollToSection("section-analyze")}
+                className="h-8 rounded-full bg-white px-3.5 text-[11px] font-semibold text-[#111114] transition-colors hover:bg-zinc-200"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
         </div>
-      </aside>
+      </header>
 
       <div role="status" aria-live="polite" aria-atomic="true" className="visually-hidden">
         {statusMessage}
       </div>
 
-      {/* Main Content Workspace — sequential single-page flow with horizontal chapter bridges */}
-      <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="mx-auto max-w-6xl">
-          <section
-            id="section-analyze"
-            tabIndex={-1}
-            aria-label="01 Analyze video clips"
-            className="scroll-mt-24 lg:scroll-mt-8"
+      {/* Apple-style centered hero */}
+      <section
+        id="hero"
+        aria-label="VeritasScan introduction"
+        className="vs-hero-halo relative flex min-h-[78vh] flex-col items-center justify-center border-b border-white/[0.06] px-6 py-20 text-center"
+      >
+        <p className="font-mono text-[11px] tracking-[0.26em] text-[#b8a9f5] uppercase">
+          VeritasScan &middot; Protocol v1
+        </p>
+        <h1 className="font-display mx-auto mt-4 max-w-4xl bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-5xl leading-[1.03] tracking-tight text-transparent sm:text-7xl md:text-[5.5rem]">
+          I measured why deepfake detectors fail.
+        </h1>
+        <p className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-lg">
+          FaceForensics++ trained. Untouched Celeb-DF v2 tested once. An honest ONNX screening
+          service built to expose dataset shift—never claim forensic proof.
+        </p>
+
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => scrollToSection("section-analyze")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-6 text-xs font-semibold text-[#111114] transition-transform hover:scale-[1.02] hover:bg-zinc-200"
           >
-            {!user ? (
+            <span>Screen a Video</span>
+            <span aria-hidden="true">&darr;</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollToSection("section-benchmarks")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.16] bg-white/[0.04] px-6 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/[0.3] hover:bg-white/[0.09]"
+          >
+            <span>See the Drop</span>
+            <span aria-hidden="true">&rarr;</span>
+          </button>
+        </div>
+
+        <div className="mt-14 grid w-full max-w-3xl grid-cols-3 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#141418]/70 backdrop-blur-md">
+          <div className="px-3 py-5 sm:px-6">
+            <p className="font-mono text-2xl font-semibold tabular-nums text-emerald-200 sm:text-4xl">
+              0.99
+            </p>
+            <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase sm:text-[10px]">
+              In-domain AUC
+            </p>
+          </div>
+          <div className="px-3 py-5 sm:px-6">
+            <p className="font-mono text-2xl font-semibold tabular-nums text-amber-200 sm:text-4xl">
+              0.75
+            </p>
+            <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase sm:text-[10px]">
+              Unseen Celeb-DF
+            </p>
+          </div>
+          <div className="px-3 py-5 sm:px-6">
+            <p className="font-mono text-2xl font-semibold tabular-nums text-rose-300 sm:text-4xl">
+              45%
+            </p>
+            <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase sm:text-[10px]">
+              Real FPR @ 0.64
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Content Workspace — vertical chapters separated by scroll-scrubbed horizontal runways */}
+      <main id="main-content" tabIndex={-1} className="min-w-0">
+        <section
+          id="section-analyze"
+          tabIndex={-1}
+          aria-label="01 Analyze video clips"
+          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-8 sm:py-24"
+        >
+          {!user ? (
             <div className="space-y-6">
               <header className="space-y-1.5">
                 <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
@@ -1408,58 +1440,66 @@ export default function App() {
                 </div>
               </div>
             </div>
-            )}
-          </section>
+          )}
+        </section>
 
-          <ChapterBridge
-            currentEyebrow="01"
-            currentTitle="Analyze"
-            nextEyebrow="02"
-            nextTitle="Benchmarks"
-            nextDescription="Inspect Protocol v1 cross-dataset results (FF++ → untouched Celeb-DF v2), per-manipulation ROC-AUC bars, ablation tables, ONNX latency, and domain-shift diagnostics."
-            nextTargetId="section-benchmarks"
-            previewChips={["0.9896 → 0.7539 AUC", "44.9% FPR @ 0.64", "ONNX FP32 vs INT8"]}
-            onJump={scrollToSection}
-          />
+        <ChapterBridge
+          currentEyebrow="01"
+          currentTitle="Analyze"
+          currentTagline="Direct private uploads, C2PA inspection, YuNet + EfficientNet-B0 FP32 ONNX screening, and instant deletion."
+          nextEyebrow="02"
+          nextTitle="Benchmarks"
+          nextDescription="What happened when the model left FaceForensics++ and faced untouched Celeb-DF v2 for the first and only time."
+          nextStatValue="0.9896 → 0.7539"
+          nextStatLabel="ROC-AUC shift (Δ −0.2357)"
+          nextTargetId="section-benchmarks"
+          previewChips={["44.9% FPR @ 0.64", "Per-manipulation bars", "ONNX FP32 vs INT8"]}
+          onJump={scrollToSection}
+        />
 
-          <section
-            id="section-benchmarks"
-            tabIndex={-1}
-            aria-label="02 Benchmarks and diagnostics"
-            className="scroll-mt-24 lg:scroll-mt-8"
-          >
-            <BenchmarksView />
-          </section>
+        <section
+          id="section-benchmarks"
+          tabIndex={-1}
+          aria-label="02 Benchmarks and diagnostics"
+          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-8 sm:py-24"
+        >
+          <BenchmarksView />
+        </section>
 
-          <ChapterBridge
-            currentEyebrow="02"
-            currentTitle="Benchmarks"
-            nextEyebrow="03"
-            nextTitle="About / Limits"
-            nextDescription="Review non-proof disclaimers, cross-dataset and night-time failure notes, non-commercial dataset licensing, and 24-hour privacy hygiene."
-            nextTargetId="section-about"
-            previewChips={["Non-proof notice", "Night-time 0.968", "24h auto-delete"]}
-            onJump={scrollToSection}
-          />
+        <ChapterBridge
+          currentEyebrow="02"
+          currentTitle="Benchmarks"
+          currentTagline="Simple EfficientNet-B0 beat the dual-stream transformer ablation, yet still failed on unseen generators."
+          nextEyebrow="03"
+          nextTitle="About / Limits"
+          nextDescription="Where this system must never be trusted, why Celeb-DF v2 stays sealed, and how user uploads expire automatically."
+          nextStatValue="0.968"
+          nextStatLabel="Single real night-time webcam clip (FP)"
+          nextTargetId="section-about"
+          previewChips={["Non-proof notice", "Academic license", "24h auto-delete"]}
+          onJump={scrollToSection}
+        />
 
-          <section
-            id="section-about"
-            tabIndex={-1}
-            aria-label="03 About and screening limits"
-            className="scroll-mt-24 pb-8 lg:scroll-mt-8"
-          >
-            <AboutLimitsView />
-            <div className="mt-8 flex justify-end">
-              <button
-                type="button"
-                onClick={() => scrollToSection("section-analyze")}
-                className="min-h-10 rounded-lg border border-white/[0.1] bg-[#18181b] px-4 font-mono text-xs text-zinc-200 transition-colors hover:border-[#b8a9f5]/40 hover:text-[#e5deff]"
-              >
-                &uarr; Back to 01 Analyze
-              </button>
-            </div>
-          </section>
-        </div>
+        <section
+          id="section-about"
+          tabIndex={-1}
+          aria-label="03 About and screening limits"
+          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 pb-24 sm:px-8 sm:py-24"
+        >
+          <AboutLimitsView />
+          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-8">
+            <p className="text-xs text-zinc-500">
+              VeritasScan · Statistical screening signals, never forensic proof.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="inline-flex min-h-10 items-center rounded-full border border-white/[0.12] bg-white/[0.04] px-5 font-mono text-xs text-zinc-200 transition-colors hover:border-white/[0.25] hover:text-white"
+            >
+              &uarr; Back to top
+            </button>
+          </div>
+        </section>
       </main>
 
       <dialog
