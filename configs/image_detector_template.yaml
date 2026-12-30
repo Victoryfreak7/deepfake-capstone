@@ -1,0 +1,31 @@
+# Template config for still-image deepfake training (keeps Celeb-DF v2 sealed).
+# Expected folder layout under paths.data_root:
+#   train/{real,fake}/
+#   val/{real,fake}/
+#   test/{real,fake}/
+#   external_test/{real,fake}/   # NEW unseen image dataset (e.g. GenImage / WildDeepfake / OpenForensics)
+
+experiment:
+  name: image_baseline_efficientnet_b0
+  seed: 42
+  backbone: efficientnet_b0
+  pretrained: true
+  image_size: 224
+  epochs: 15
+  batch_size: 32
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  label_smoothing: 0.05
+  early_stop_patience: 5
+  amp: true
+  num_workers: 4
+
+paths:
+  data_root: data/images
+  results_dir: ml/results_images
+  checkpoint_name: image_baseline_efficientnet_b0.pt
+
+evaluation:
+  target_recall: 0.95
+  threshold_grid_step: 0.01
+  note: "Do not use Celeb-DF v2 for training or tuning; evaluate on a new external image test set."
