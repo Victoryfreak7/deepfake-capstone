@@ -1,0 +1,67 @@
+# Still-image v2: DINOv2-L + OpenCLIP-L teacher ensemble -> compact EfficientNet-B0 student distillation.
+# Keeps Celeb-DF v2 completely sealed. Use a NEW untouched external_test set whenever tuning hyperparameters.
+#
+# Expected folder layout under paths.data_root:
+#   train/{real,fake}/*.{jpg,jpeg,png,webp}
+#   val/{real,fake}/*.{jpg,jpeg,png,webp}
+#   test/{real,fake}/*.{jpg,jpeg,png,webp}
+#   external_test/{real,fake}/*.{jpg,jpeg,png,webp}   # strictly unseen generators
+
+experiment:
+  name: image_v2_distill_dinov2_clip_to_b0
+  seed: 42
+  image_size: 224
+  num_workers: 2
+
+teachers:
+  models:
+    - name: dinov2_l
+      timm_id: vit_large_patch14_dinov2.lvd142m
+      img_size: 224
+    - name: clip_l
+      timm_id: vit_large_patch14_clip_224.laion2b
+      img_size: 224
+  batch_size: 48
+  fp16: true
+  # Add 1 extra robustly-augmented view of train/ so teacher probes resist JPEG/low-light shortcuts.
+  aug_views: 1
+  probe_epochs: 25
+  probe_batch_size: 512
+  probe_lr: 0.001
+  probe_weight_decay: 0.01
+  probe_dropout: 0.3
+
+student:
+  backbone: efficientnet_b0
+  pretrained: true
+  epochs: 12
+  batch_size: 64
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  label_smoothing: 0.03
+  early_stop_patience: 4
+  amp: true
+  # Distillation loss = (1 - alpha) * BCE(z_s, y_smooth) + alpha * T^2 * BCE(z_s / T, sigmoid(z_t / T))
+  kd_alpha: 0.7
+  kd_temperature: 2.0
+
+augmentations:
+  jpeg_prob: 0.5
+  jpeg_quality_min: 45
+  jpeg_quality_max: 95
+  blur_prob: 0.25
+  blur_radius_min: 0.3
+  blur_radius_max: 1.5
+  downscale_prob: 0.25
+  downscale_min: 0.45
+  low_light_prob: 0.4
+
+paths:
+  data_root: /kaggle/working/img_data
+  cache_dir: /tmp/img_distill_features
+  results_dir: ml/results_images_v2
+  student_checkpoint_name: image_v2_student_b0.pt
+
+evaluation:
+  threshold_grid_step: 0.01
+  note: "Select thresholds strictly on val/. Never tune against external_test/ or Celeb-DF v2."
