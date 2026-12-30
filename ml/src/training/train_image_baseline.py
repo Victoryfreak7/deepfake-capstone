@@ -22,6 +22,7 @@ from PIL import Image
 from sklearn.metrics import average_precision_score, confusion_matrix, f1_score, roc_auc_score
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from torchvision import transforms
+from tqdm.auto import tqdm
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 CLASS_TO_LABEL = {"real": 0, "fake": 1}
@@ -117,11 +118,16 @@ def select_best_f1_threshold(y_true: np.ndarray, y_prob: np.ndarray, step: float
 
 
 @torch.no_grad()
-def predict_loader(model: nn.Module, loader: DataLoader, device: torch.device) -> Tuple[np.ndarray, np.ndarray]:
+def predict_loader(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+    desc: str = "eval",
+) -> Tuple[np.ndarray, np.ndarray]:
     model.eval()
     ys: List[np.ndarray] = []
     probs: List[np.ndarray] = []
-    for x, y in loader:
+    for x, y in tqdm(loader, desc=desc, dynamic_ncols=True, leave=False):
         x = x.to(device, non_blocking=True)
         logits = model(x).squeeze(-1)
         p = torch.sigmoid(logits).cpu().numpy()
@@ -191,10 +197,13 @@ def main() -> None:
     patience = int(exp.get("early_stop_patience", 5))
     bad_epochs = 0
 
-    for epoch in range(1, int(exp["epochs"]) + 1):
+    total_epochs = int(exp["epochs"])
+    for epoch in range(1, total_epochs + 1):
         model.train()
         total_loss = 0.0
-        for x, y in train_loader:
+        seen = 0
+        pbar = tqdm(train_loader, desc=f"Epoch {epoch:02d}/{total_epochs} [train]", dynamic_ncols=True)
+        for x, y in pbar:
             x = x.to(device, non_blocking=True)
             y_f = y.float().to(device, non_blocking=True)
             y_smooth = y_f * (1.0 - smoothing) + 0.5 * smoothing
@@ -206,8 +215,10 @@ def main() -> None:
             scaler.step(optimizer)
             scaler.update()
             total_loss += float(loss.item()) * len(y)
+            seen += len(y)
+            pbar.set_postfix(loss=f"{total_loss / seen:.4f}")
 
-        yv, pv = predict_loader(model, val_loader, device)
+        yv, pv = predict_loader(model, val_loader, device, desc=f"Epoch {epoch:02d}/{total_epochs} [val]")
         val_auc = float(roc_auc_score(yv, pv)) if len(np.unique(yv)) == 2 else 0.0
         print(f"Epoch {epoch:02d} | loss={total_loss/len(train_ds):.4f} | val_auc={val_auc:.4f}")
         if val_auc > best_val_auc:
@@ -221,7 +232,7 @@ def main() -> None:
                 break
 
     model.load_state_dict(torch.load(ckpt_path, map_location=device, weights_only=True))
-    yv, pv = predict_loader(model, val_loader, device)
+    yv, pv = predict_loader(model, val_loader, device, desc="Final [val]")
     thr = select_best_f1_threshold(yv, pv, step=float(eval_cfg.get("threshold_grid_step", 0.01)))
 
     report: Dict[str, object] = {
@@ -234,11 +245,11 @@ def main() -> None:
     }
     if test_items:
         test_loader = DataLoader(ImageBinaryDataset(test_items, eval_tf), batch_size=bs, shuffle=False, num_workers=nw)
-        yt, pt = predict_loader(model, test_loader, device)
+        yt, pt = predict_loader(model, test_loader, device, desc="Final [test]")
         report["test_metrics"] = compute_metrics(yt, pt, thr)
     if ext_items:
         ext_loader = DataLoader(ImageBinaryDataset(ext_items, eval_tf), batch_size=bs, shuffle=False, num_workers=nw)
-        ye, pe = predict_loader(model, ext_loader, device)
+        ye, pe = predict_loader(model, ext_loader, device, desc="Final [external_test]")
         report["external_test_metrics"] = compute_metrics(ye, pe, thr)
 
     out_json = results_dir / "image_baseline.json"
