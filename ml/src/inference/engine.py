@@ -321,3 +321,83 @@ class ONNXDeepfakeEngine:
                 "schema": "single_stream_baseline" if self.is_single_stream else "dual_stream_vtt",
             },
         ).to_dict()
+
+    def predict_image(self, image_path: str | Path) -> Dict[str, object]:
+        """Score a single still image using the engine's face detector and ONNX model."""
+        import cv2
+
+        path = Path(image_path)
+        bgr = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise ValueError(f"Unable to decode image: {path.name}")
+
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        bbox = self.detector.detect(bgr) if hasattr(self.detector, "detect") else None
+        if bbox is None:
+            return InferenceOutput(
+                model_version=self.model_version,
+                status="no_face",
+                verdict="no_face",
+                probability=None,
+                stream_scores={"appearance": None, "motion": None},
+                segments=[],
+                metadata={
+                    "media_type": "image",
+                    "width": int(rgb.shape[1]),
+                    "height": int(rgb.shape[0]),
+                    "face_detected": False,
+                    "note": "No analyzable face detected in image.",
+                },
+            ).to_dict()
+
+        x, y, w, h = bbox
+        img_h, img_w = rgb.shape[:2]
+        pad_x = int(round(w * self.face_margin))
+        pad_y = int(round(h * self.face_margin))
+        x0 = max(0, x - pad_x)
+        y0 = max(0, y - pad_y)
+        x1 = min(img_w, x + w + pad_x)
+        y1 = min(img_h, y + h + pad_y)
+        crop = rgb[y0:y1, x0:x1]
+        if crop.size == 0:
+            crop = rgb
+
+        resized = cv2.resize(crop, (self.image_size, self.image_size), interpolation=cv2.INTER_AREA)
+        frame = resized.astype(np.float32) / 255.0
+        frame_norm = apply_imagenet_norm(frame[None, ...])[0]
+        if frame_norm.ndim == 3 and frame_norm.shape[-1] == 3:
+            frame_norm = np.transpose(frame_norm, (2, 0, 1))
+
+        app_clip = np.repeat(frame_norm[None, None, ...], self.num_frames, axis=1).astype(np.float32)
+        res_clip = np.zeros_like(app_clip, dtype=np.float32)
+        logits, app_logits, mot_logits, _ = self.score_tensors(app_clip, res_clip)
+
+        temp = max(1e-3, float(self.temperature))
+        prob = _sigmoid(float(logits[0]) / temp)
+        app_prob = _sigmoid(float(app_logits[0]) / temp)
+        mot_prob = None if self.is_single_stream else _sigmoid(float(mot_logits[0]) / temp)
+
+        verdict = classify_verdict(
+            prob,
+            threshold=self.threshold,
+            uncertain_low=self.uncertain_low,
+            uncertain_high=self.uncertain_high,
+        )
+        return InferenceOutput(
+            model_version=self.model_version,
+            status="ok",
+            verdict=verdict,
+            probability=round(float(prob), 4),
+            stream_scores={
+                "appearance": round(float(app_prob), 4),
+                "motion": None if mot_prob is None else round(float(mot_prob), 4),
+            },
+            segments=[],
+            metadata={
+                "media_type": "image",
+                "width": int(img_w),
+                "height": int(img_h),
+                "face_detected": True,
+                "note": "Still-image screening using FF++ video-trained face model (not trained on diffusion/GAN image datasets).",
+            },
+        ).to_dict()

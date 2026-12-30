@@ -25,7 +25,7 @@ import type { JobRecord, JobStatus, SegmentScore, UserInfo, Verdict } from "./ty
 
 type ActiveTab = "analyze" | "benchmarks" | "about";
 
-const ALLOWED_EXTENSIONS = [".mp4", ".mov", ".webm"];
+const ALLOWED_EXTENSIONS = [".mp4", ".mov", ".webm", ".jpg", ".jpeg", ".png", ".webp"];
 const MAX_LOCAL_MB = 100;
 
 function formatPercent(value: number | null | undefined): string {
@@ -397,7 +397,7 @@ export default function App() {
     }
     const lowerName = selectedFile.name.toLowerCase();
     if (!ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
-      setUploadError("Unsupported file extension. Allowed: .mp4, .mov, .webm.");
+      setUploadError("Unsupported file extension. Allowed: .mp4, .mov, .webm, .jpg, .jpeg, .png, .webp.");
       return;
     }
     if (selectedFile.size > MAX_LOCAL_MB * 1024 * 1024) {
@@ -415,7 +415,13 @@ export default function App() {
         ? "video/webm"
         : lowerName.endsWith(".mov")
           ? "video/quicktime"
-          : "video/mp4");
+          : lowerName.endsWith(".png")
+            ? "image/png"
+            : lowerName.endsWith(".webp")
+              ? "image/webp"
+              : lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")
+                ? "image/jpeg"
+                : "video/mp4");
     setUploadPhase("uploading");
     setUploadProgress(0);
     try {
@@ -1029,7 +1035,7 @@ export default function App() {
                           id={fileId}
                           name="video"
                           type="file"
-                          accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm"
+                          accept=".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp,video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"
                           aria-describedby={fileHintId}
                           onChange={(e) => {
                             setSelectedFile(e.target.files?.[0] ?? null);

@@ -8,8 +8,16 @@ from typing import Optional
 
 ALLOWED_CONTAINERS = {"mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm"}
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm"}
-ALLOWED_CONTENT_TYPES = {"video/mp4", "video/quicktime", "video/webm"}
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_MEDIA_EXTENSIONS = ALLOWED_VIDEO_EXTENSIONS | ALLOWED_IMAGE_EXTENSIONS
+ALLOWED_VIDEO_CONTENT_TYPES = {"video/mp4", "video/quicktime", "video/webm"}
+ALLOWED_IMAGE_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_CONTENT_TYPES = ALLOWED_VIDEO_CONTENT_TYPES | ALLOWED_IMAGE_CONTENT_TYPES
 ISO_BMFF_BRANDS = {b"isom", b"iso2", b"mp41", b"mp42", b"avc1", b"M4V ", b"qt  ", b"MSNV", b"dash", b"f4v "}
+
+
+def is_image_extension(ext: str) -> bool:
+    return ext.lower() in ALLOWED_IMAGE_EXTENSIONS
 
 
 class UploadValidationError(ValueError):
@@ -48,7 +56,17 @@ def inspect_magic_signature(file_path: Path) -> str:
             return "webm"
         raise UploadValidationError("EBML container is not a valid WebM stream.")
 
-    raise UploadValidationError("Invalid or unsupported file signature. Allowed formats: MP4, MOV, WebM.")
+    # Still image signatures: JPEG, PNG, WebP
+    if header[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    if header[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "webp"
+
+    raise UploadValidationError(
+        "Invalid or unsupported file signature. Allowed formats: MP4, MOV, WebM, JPG, PNG, WebP."
+    )
 
 
 def _parse_fps(rate_str: Optional[str]) -> float:
@@ -137,6 +155,24 @@ def validate_media_file(
         raise UploadValidationError(f"File exceeds maximum size limit ({max_upload_bytes} bytes).")
 
     sig = inspect_magic_signature(file_path)
+    if sig in {"jpeg", "png", "webp"}:
+        import cv2
+
+        img = cv2.imread(str(file_path), cv2.IMREAD_COLOR)
+        if img is None:
+            raise UploadValidationError("Uploaded image file could not be decoded.")
+        height, width = img.shape[:2]
+        if width <= 0 or height <= 0:
+            raise UploadValidationError("Image has invalid dimensions.")
+        return MediaProbeInfo(
+            container=sig,
+            duration_sec=0.0,
+            width=int(width),
+            height=int(height),
+            fps=0.0,
+            size_bytes=size_bytes,
+        )
+
     info = probe_media_with_ffprobe(file_path, timeout_sec=ffprobe_timeout_sec)
 
     if sig == "webm" and "webm" not in info.container:

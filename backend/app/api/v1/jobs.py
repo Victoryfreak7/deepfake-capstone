@@ -25,7 +25,7 @@ from backend.app.schemas.job import (
 )
 from backend.app.services.cleanup import cleanup_expired_jobs, delete_job_and_artifacts
 from backend.app.services.explainer import generate_grounded_explanation
-from backend.app.services.validation import ALLOWED_CONTENT_TYPES, ALLOWED_VIDEO_EXTENSIONS
+from backend.app.services.validation import ALLOWED_CONTENT_TYPES, ALLOWED_MEDIA_EXTENSIONS
 from backend.app.worker.queue import get_task_queue
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -128,15 +128,15 @@ def create_job(
         )
 
     ext = Path(body.filename).suffix.lower()
-    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+    if ext not in ALLOWED_MEDIA_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported file extension. Allowed: .mp4, .mov, .webm.",
+            detail="Unsupported file extension. Allowed: .mp4, .mov, .webm, .jpg, .jpeg, .png, .webp.",
         )
     if body.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported content type. Allowed: video/mp4, video/quicktime, video/webm.",
+            detail="Unsupported content type. Allowed: video/mp4, video/quicktime, video/webm, image/jpeg, image/png, image/webp.",
         )
 
     job_id = str(uuid.uuid4())

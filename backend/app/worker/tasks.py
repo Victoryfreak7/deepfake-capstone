@@ -19,7 +19,7 @@ from backend.app.core.storage import StorageProtocol, get_storage_backend
 from backend.app.db.models import Job
 from backend.app.db.session import SessionLocal
 from backend.app.services.c2pa import inspect_c2pa_metadata
-from backend.app.services.validation import UploadValidationError, validate_media_file
+from backend.app.services.validation import UploadValidationError, is_image_extension, validate_media_file
 from ml.src.inference.engine import ONNXDeepfakeEngine
 
 logger = logging.getLogger(__name__)
@@ -134,7 +134,10 @@ def execute_job(
                     settings.inference_face_score_threshold,
                     settings.inference_min_face_size,
                 )
-            result = infer_engine.predict_video(local_video)
+            if is_image_extension(suffix):
+                result = infer_engine.predict_image(local_video)
+            else:
+                result = infer_engine.predict_video(local_video)
             c2pa_meta = inspect_c2pa_metadata(local_video)
             meta = result.setdefault("metadata", {})
             if isinstance(meta, dict):
