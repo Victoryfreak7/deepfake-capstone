@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -135,6 +135,7 @@ def extract_synchronized_clip_from_frames(
     min_detected_frames: int = 1,
     start_sec: float = 0.0,
     end_sec: float = 0.0,
+    compute_residual: bool = True,
 ) -> ClipExtractionResult:
     if not raw_frames:
         raise ValueError("raw_frames must not be empty")
@@ -163,7 +164,7 @@ def extract_synchronized_clip_from_frames(
         crops.append(normalize_rgb_crop(crop, image_size=image_size))
 
     appearance = np.stack(crops, axis=0).astype(np.float32)
-    residual = compute_residual_motion(appearance)
+    residual = compute_residual_motion(appearance) if compute_residual else None
     return ClipExtractionResult(
         appearance=appearance,
         residual=residual,
@@ -211,7 +212,22 @@ def extract_synchronized_clip(
     )
 
 
-def extract_overlapping_clips(
+def _probe_frame_count_and_fps(video_path: str | Path) -> Tuple[int, float]:
+    """Count exact decodable frames without buffering pixel data in memory."""
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise ValueError(f"Unable to open video: {video_path}")
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+    if fps <= 0.0 or not np.isfinite(fps):
+        fps = 25.0
+    count = 0
+    while cap.grab():
+        count += 1
+    cap.release()
+    return count, fps
+
+
+def iter_overlapping_clips(
     video_path: str | Path,
     num_frames: int = 16,
     stride: int = 8,
@@ -220,47 +236,34 @@ def extract_overlapping_clips(
     min_detected_frames: int = 1,
     detector: Optional[FaceDetector] = None,
     max_clips: int = 32,
-) -> List[ClipExtractionResult]:
+    compute_residual: bool = True,
+) -> Iterator[ClipExtractionResult]:
     """
-    Decode video once and extract overlapping 16-frame face-synchronized clips with exact timestamps.
+    Stream overlapping face-synchronized clips with O(num_frames) peak frame memory.
+
+    Uses a zero-allocation grab() pass to count exact frames, then retrieves only frames
+    belonging to selected clip windows and evicts each frame after its last window yields.
     """
     det = detector or build_face_detector("haar")
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        raise ValueError(f"Unable to open video: {video_path}")
-
-    fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
-    if fps <= 0.0 or not np.isfinite(fps):
-        fps = 25.0
-
-    all_frames: List[np.ndarray] = []
-    while True:
-        ok, frame = cap.read()
-        if not ok or frame is None:
-            break
-        all_frames.append(frame)
-    cap.release()
-
-    if not all_frames:
+    n, fps = _probe_frame_count_and_fps(video_path)
+    if n <= 0:
         raise ValueError(f"No readable frames found in video: {video_path}")
 
-    n = len(all_frames)
     if n <= num_frames:
         indices = np.linspace(0, n - 1, num_frames, dtype=int).tolist()
-        clip_frames = [all_frames[i] for i in indices]
-        return [
-            extract_synchronized_clip_from_frames(
-                raw_frames=clip_frames,
-                detector=det,
-                image_size=image_size,
-                face_margin=face_margin,
-                min_detected_frames=min_detected_frames,
-                start_sec=0.0,
-                end_sec=round(n / fps, 3),
-            )
-        ]
+        clip_frames, fps_read = _read_frames_at_indices(video_path, indices)
+        yield extract_synchronized_clip_from_frames(
+            raw_frames=clip_frames,
+            detector=det,
+            image_size=image_size,
+            face_margin=face_margin,
+            min_detected_frames=min_detected_frames,
+            start_sec=0.0,
+            end_sec=round(n / max(fps_read, 1.0), 3),
+            compute_residual=compute_residual,
+        )
+        return
 
-    # Sample clip start indices covering the video evenly up to max_clips
     step = max(1, stride)
     starts = list(range(0, max(1, n - num_frames + 1), step))
     last_start = n - num_frames
@@ -270,12 +273,65 @@ def extract_overlapping_clips(
         pick = np.linspace(0, len(starts) - 1, max_clips, dtype=int)
         starts = [starts[i] for i in pick]
 
-    results: List[ClipExtractionResult] = []
-    for start_idx in starts:
-        end_idx = start_idx + num_frames - 1
-        clip_frames = all_frames[start_idx : start_idx + num_frames]
-        results.append(
-            extract_synchronized_clip_from_frames(
+    # Map each needed frame index to the last clip index that references it.
+    last_use: dict[int, int] = {}
+    for clip_idx, start_idx in enumerate(starts):
+        for fi in range(start_idx, start_idx + num_frames):
+            last_use[fi] = clip_idx
+    max_needed_idx = starts[-1] + num_frames - 1
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise ValueError(f"Unable to open video: {video_path}")
+
+    buffer: dict[int, np.ndarray] = {}
+    cursor = 0
+    frame_idx = 0
+    try:
+        while frame_idx <= max_needed_idx and cursor < len(starts):
+            if not cap.grab():
+                break
+            if frame_idx in last_use:
+                ok, frame = cap.retrieve()
+                if ok and frame is not None:
+                    buffer[frame_idx] = frame
+
+            while cursor < len(starts) and starts[cursor] + num_frames - 1 <= frame_idx:
+                start_idx = starts[cursor]
+                end_idx = start_idx + num_frames - 1
+                clip_frames = [buffer[fi] for fi in range(start_idx, end_idx + 1) if fi in buffer]
+                if clip_frames:
+                    while len(clip_frames) < num_frames:
+                        clip_frames.append(clip_frames[-1])
+                    yield extract_synchronized_clip_from_frames(
+                        raw_frames=clip_frames,
+                        detector=det,
+                        image_size=image_size,
+                        face_margin=face_margin,
+                        min_detected_frames=min_detected_frames,
+                        start_sec=round(start_idx / fps, 3),
+                        end_sec=round((end_idx + 1) / fps, 3),
+                        compute_residual=compute_residual,
+                    )
+                for fi in [k for k in list(buffer.keys()) if last_use.get(k, -1) <= cursor]:
+                    buffer.pop(fi, None)
+                cursor += 1
+            frame_idx += 1
+
+        # Flush any trailing clip windows if stream stopped slightly short of grab() count.
+        while cursor < len(starts) and buffer:
+            start_idx = starts[cursor]
+            end_idx = start_idx + num_frames - 1
+            keys_sorted = sorted(buffer.keys())
+            clip_frames = []
+            for fi in range(start_idx, end_idx + 1):
+                if fi in buffer:
+                    clip_frames.append(buffer[fi])
+                else:
+                    earlier = [k for k in keys_sorted if k <= fi]
+                    pick_key = earlier[-1] if earlier else keys_sorted[0]
+                    clip_frames.append(buffer[pick_key])
+            yield extract_synchronized_clip_from_frames(
                 raw_frames=clip_frames,
                 detector=det,
                 image_size=image_size,
@@ -283,6 +339,40 @@ def extract_overlapping_clips(
                 min_detected_frames=min_detected_frames,
                 start_sec=round(start_idx / fps, 3),
                 end_sec=round((end_idx + 1) / fps, 3),
+                compute_residual=compute_residual,
             )
+            for fi in [k for k in list(buffer.keys()) if last_use.get(k, -1) <= cursor]:
+                buffer.pop(fi, None)
+            cursor += 1
+    finally:
+        buffer.clear()
+        cap.release()
+
+
+def extract_overlapping_clips(
+    video_path: str | Path,
+    num_frames: int = 16,
+    stride: int = 8,
+    image_size: int = 224,
+    face_margin: float = 0.15,
+    min_detected_frames: int = 1,
+    detector: Optional[FaceDetector] = None,
+    max_clips: int = 32,
+    compute_residual: bool = True,
+) -> List[ClipExtractionResult]:
+    """
+    Decode video and extract overlapping 16-frame face-synchronized clips with exact timestamps.
+    """
+    return list(
+        iter_overlapping_clips(
+            video_path=video_path,
+            num_frames=num_frames,
+            stride=stride,
+            image_size=image_size,
+            face_margin=face_margin,
+            min_detected_frames=min_detected_frames,
+            detector=detector,
+            max_clips=max_clips,
+            compute_residual=compute_residual,
         )
-    return results
+    )

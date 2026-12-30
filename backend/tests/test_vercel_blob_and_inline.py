@@ -264,3 +264,61 @@ def test_execute_job_routes_images_to_dedicated_image_engine(
         assert done.result_json["metadata"]["crop_mode"] == "full_image"
     finally:
         db.close()
+
+
+def test_list_and_get_jobs_reconcile_stale_inline_jobs(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from backend.app.api.v1.jobs import _reconcile_stale_inline_jobs
+    from backend.app.db.models import Job, User
+
+    db_file = tmp_path / "stale.db"
+    engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestingSession = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(bind=engine)
+
+    settings = Settings(
+        environment="production",
+        storage_backend="vercel_blob",
+        execution_mode="inline",
+        database_url=f"sqlite:///{db_file}",
+        jwt_secret_key="test-secret-key-with-at-least-32-chars!!",
+    )
+
+    db = TestingSession()
+    try:
+        now = datetime.now(timezone.utc)
+        user = User(id="u_stale", email="stale@example.com", password_hash="hash")
+        old_job = Job(
+            id="j_old",
+            owner_id="u_stale",
+            storage_key="uploads/u_stale/j_old/source.mp4",
+            derived_prefix="derived/u_stale/j_old/",
+            status="processing",
+            model_version="baseline-v3-ffpp-yunet-fp32",
+            consent_at=now - timedelta(minutes=15),
+            expires_at=now + timedelta(hours=23),
+            created_at=now - timedelta(minutes=15),
+        )
+        fresh_job = Job(
+            id="j_fresh",
+            owner_id="u_stale",
+            storage_key="uploads/u_stale/j_fresh/source.mp4",
+            derived_prefix="derived/u_stale/j_fresh/",
+            status="processing",
+            model_version="baseline-v3-ffpp-yunet-fp32",
+            consent_at=now - timedelta(seconds=30),
+            expires_at=now + timedelta(hours=24),
+            created_at=now - timedelta(seconds=30),
+        )
+        db.add_all([user, old_job, fresh_job])
+        db.commit()
+
+        _reconcile_stale_inline_jobs(db, settings, "u_stale")
+        db.refresh(old_job)
+        db.refresh(fresh_job)
+        assert old_job.status == "failed"
+        assert old_job.error is not None and "interrupted" in old_job.error.lower()
+        assert fresh_job.status == "processing"
+    finally:
+        db.close()

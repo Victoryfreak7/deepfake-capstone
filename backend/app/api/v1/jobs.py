@@ -182,11 +182,41 @@ def create_job(
     )
 
 
+_STALE_INLINE_SECONDS = 360
+
+
+def _reconcile_stale_inline_jobs(db: Session, settings: Settings, owner_id: str) -> None:
+    """Mark inline jobs orphaned by container SIGKILL/timeout as failed so UI stops polling."""
+    if (settings.execution_mode or "").strip().lower() != "inline":
+        return
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(seconds=_STALE_INLINE_SECONDS)
+    stuck = (
+        db.query(Job)
+        .filter(Job.owner_id == owner_id, Job.status.in_(("queued", "processing")))
+        .all()
+    )
+    changed = False
+    for job in stuck:
+        created = job.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if created < cutoff:
+            job.status = "failed"
+            job.error = "Analysis was interrupted (timeout or memory limit). Please retry or delete this job."
+            job.completed_at = now
+            changed = True
+    if changed:
+        db.commit()
+
+
 @router.get("", response_model=JobListResponse)
 def list_jobs(
     current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> JobListResponse:
+    _reconcile_stale_inline_jobs(db, settings, current_user.id)
     jobs = (
         db.query(Job)
         .filter(Job.owner_id == current_user.id)
@@ -232,8 +262,10 @@ def start_job(
 def get_job(
     job_id: str,
     current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> JobResponse:
+    _reconcile_stale_inline_jobs(db, settings, current_user.id)
     job = get_owned_job(job_id, current_user, db)
     return _to_job_response(job)
 
