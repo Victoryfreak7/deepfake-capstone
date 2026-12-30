@@ -25,7 +25,7 @@
   --acc: #3d9bff;
   --acc2: #1b5fd0;
   --acc-fg: #06101f;
-  --gl: rgba(13, 14, 17, 0.54);
+  --gl: rgba(13, 14, 17, 0.78);
   --gl-hi: rgba(255, 255, 255, 0.095);
   --bd: rgba(236, 232, 220, 0.16);
   --bd-subtle: rgba(236, 232, 220, 0.09);
@@ -67,7 +67,7 @@
   --acc: #8a1238;
   --acc2: #5a0a26;
   --acc-fg: #f6eef1;
-  --gl: rgba(244, 240, 236, 0.62);
+  --gl: rgba(244, 240, 236, 0.82);
   --gl-hi: rgba(255, 255, 255, 0.65);
   --bd: rgba(20, 19, 15, 0.18);
   --bd-subtle: rgba(20, 19, 15, 0.1);
@@ -267,7 +267,7 @@ body {
 
 .cz-lens-beam {
   position: absolute;
-  top: 22%;
+  top: 12.5%;
   left: -10%;
   right: -10%;
   height: 1px;
@@ -285,10 +285,10 @@ body {
 
 .cz-lens-core {
   position: absolute;
-  top: calc(22% - 56px);
+  top: calc(12.5% - 48px);
   left: 52%;
-  width: 112px;
-  height: 112px;
+  width: 96px;
+  height: 96px;
   transform: translateX(-50%);
   border-radius: 9999px;
   background: radial-gradient(
@@ -300,9 +300,10 @@ body {
 }
 
 [data-theme="light"] .cz-lens-core {
-  width: 72px;
-  height: 72px;
-  top: calc(22% - 36px);
+  width: 56px;
+  height: 56px;
+  top: calc(12.5% - 28px);
+  left: 72%;
   background: radial-gradient(
     circle,
     #110912 0%,
@@ -311,22 +312,22 @@ body {
     rgba(62, 12, 100, 0.25) 68%,
     transparent 100%
   );
-  box-shadow: 0 0 42px rgba(210, 24, 80, 0.35);
+  box-shadow: 0 0 38px rgba(210, 24, 80, 0.34);
 }
 
 .cz-lens-ring-lg {
   position: absolute;
-  top: calc(22% - 140px);
+  top: calc(12.5% - 120px);
   left: 52%;
-  width: 280px;
-  height: 280px;
+  width: 240px;
+  height: 240px;
   transform: translateX(-50%);
   border-radius: 9999px;
   border: 1px solid var(--flare-ring-2);
   box-shadow:
     inset 0 0 60px var(--flare-ring-1),
     0 0 70px var(--flare-ring-2);
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 .cz-lens-ring-sm {

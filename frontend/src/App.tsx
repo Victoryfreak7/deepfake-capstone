@@ -803,19 +803,19 @@ export default function App() {
         <span aria-hidden="true" className="cz-reg bottom-8 left-5 border-b border-l sm:left-10" />
         <span aria-hidden="true" className="cz-reg bottom-8 right-5 border-b border-r sm:right-10" />
 
-        <div className="relative z-10 mx-auto max-w-6xl">
-          <p className="font-mono text-[10px] font-semibold tracking-[0.28em] text-[var(--acc)] uppercase">
+        <div className="relative z-10 mx-auto w-full min-w-0 max-w-6xl">
+          <p className="font-mono text-[10px] font-semibold tracking-[0.26em] text-[var(--acc)] uppercase">
             I measured why &middot; Dual-Modality Screening Lab
           </p>
 
-          <h1 className="mt-5 select-none leading-[0.9] tracking-tight text-[var(--fg)]">
-            <span className="font-display block text-[clamp(3rem,11.5vw,9.2rem)] uppercase">
+          <h1 className="mt-6 select-none leading-[0.92] tracking-tight text-[var(--fg)]">
+            <span className="font-display block text-[clamp(1.75rem,8.4vw,6.8rem)] uppercase">
               DEEPFAKE
             </span>
-            <span className="font-serif-editorial italic my-[-0.08em] block text-[clamp(3.3rem,12.2vw,9.8rem)] text-[var(--acc)]">
+            <span className="font-serif-editorial italic my-[-0.04em] block text-[clamp(2.8rem,10vw,8.2rem)] text-[var(--acc)]">
               detectors
             </span>
-            <span className="font-display block text-[clamp(3rem,11.5vw,9.2rem)] uppercase">
+            <span className="font-display block text-[clamp(1.85rem,8.4vw,6.8rem)] uppercase">
               FAIL.
             </span>
           </h1>
@@ -832,18 +832,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => scrollToSection("section-analyze")}
-              className="cz-cta inline-flex min-h-12 items-center gap-2 px-7 text-[11px]"
+              className="cz-cta inline-flex min-h-12 items-center gap-2 whitespace-nowrap px-8 text-[11px]"
             >
               <span>Screen Media</span>
-              <span aria-hidden="true">&nearr;</span>
+              <span aria-hidden="true">↗</span>
             </button>
 
             <button
               type="button"
               onClick={() => scrollToSection("section-benchmarks")}
-              className="border-b border-[var(--bd-strong)] pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] text-[var(--fg)] uppercase transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+              className="whitespace-nowrap border-b border-[var(--bd-strong)] pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] text-[var(--fg)] uppercase transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
             >
-              Read Benchmarks &darr;
+              Read Benchmarks ↓
             </button>
 
             <span className="font-serif-editorial italic text-base text-[var(--dim)]">
@@ -852,7 +852,7 @@ export default function App() {
           </div>
 
           {/* Dual-Modality Hero Telemetry Strip */}
-          <div className="vs-kpi-strip mx-auto mt-14 max-w-4xl text-left">
+          <div className="vs-kpi-strip mx-auto mt-12 w-full max-w-4xl text-left">
             <div className="cz-card rounded-2xl p-4">
               <p className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[var(--dim)] uppercase">
                 Video In-Domain
