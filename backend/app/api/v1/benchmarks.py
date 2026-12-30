@@ -40,6 +40,11 @@ class ProtocolV1Benchmarks(BaseModel):
     celebdf_eval_lock: Optional[Dict[str, Any]] = None
 
 
+class ImageV1Benchmarks(BaseModel):
+    baseline: Optional[Dict[str, Any]] = None
+    onnx_benchmark: Optional[Dict[str, Any]] = None
+
+
 class OODWebcamScores(BaseModel):
     v1_fused_seed999_haar: float
     v1_baseline_haar: float
@@ -61,6 +66,7 @@ class OODWebcamCheck(BaseModel):
 
 class BenchmarksResponse(BaseModel):
     protocol_v1: ProtocolV1Benchmarks
+    image_v1: ImageV1Benchmarks
     v1: V1Benchmarks
     v2: V2Benchmarks
     ood_webcam_check: OODWebcamCheck
@@ -132,6 +138,7 @@ def _build_ood_webcam_check() -> OODWebcamCheck:
 @router.get("/benchmarks", response_model=BenchmarksResponse)
 def get_benchmarks(repo_root: Path = Depends(get_repo_root)) -> BenchmarksResponse:
     proto_dir = repo_root / "ml" / "results_protocol_v1"
+    image_dir = repo_root / "ml" / "results_images"
     v1_dir = repo_root / "ml" / "results"
     v2_dir = repo_root / "ml" / "results_v2"
 
@@ -142,6 +149,10 @@ def get_benchmarks(repo_root: Path = Depends(get_repo_root)) -> BenchmarksRespon
             onnx_benchmark=_load_sanitized_json(proto_dir / "onnx_benchmark.json"),
             ffpp_val_summary=_load_sanitized_json(proto_dir / "ffpp_val_summary.json"),
             celebdf_eval_lock=_load_sanitized_json(proto_dir / "celebdf_eval.lock.json"),
+        ),
+        image_v1=ImageV1Benchmarks(
+            baseline=_load_sanitized_json(image_dir / "image_baseline.json"),
+            onnx_benchmark=_load_sanitized_json(image_dir / "onnx_benchmark.json"),
         ),
         v1=V1Benchmarks(
             baseline=_load_sanitized_json(v1_dir / "baseline.json"),

@@ -694,6 +694,88 @@
       "rerun_override_used": false
     }
   },
+  "image_v1": {
+    "baseline": {
+      "experiment": "image_protocol_v1_140k_genimage_b0",
+      "backbone": "efficientnet_b0",
+      "seed": 42,
+      "threshold_selected_on": "val_f1",
+      "threshold": 0.52,
+      "val_metrics": {
+        "n": 8500,
+        "threshold": 0.52,
+        "roc_auc": 0.9973875155709343,
+        "pr_auc": 0.9973172278436934,
+        "f1": 0.9802530448149462,
+        "recall": 0.9752941176470589,
+        "specificity": 0.9854117647058823,
+        "fpr": 0.014588235294117647,
+        "confusion_matrix": [
+          [
+            4188,
+            62
+          ],
+          [
+            105,
+            4145
+          ]
+        ]
+      },
+      "test_metrics": {
+        "n": 8500,
+        "threshold": 0.52,
+        "roc_auc": 0.997483017301038,
+        "pr_auc": 0.997623847461371,
+        "f1": 0.9798864174159962,
+        "recall": 0.9743529411764705,
+        "specificity": 0.9856470588235294,
+        "fpr": 0.014352941176470587,
+        "confusion_matrix": [
+          [
+            4189,
+            61
+          ],
+          [
+            109,
+            4141
+          ]
+        ]
+      },
+      "external_test_metrics": {
+        "n": 2000,
+        "threshold": 0.52,
+        "roc_auc": 0.82693,
+        "pr_auc": 0.8565124339758332,
+        "f1": 0.6401564537157758,
+        "recall": 0.491,
+        "specificity": 0.957,
+        "fpr": 0.043,
+        "confusion_matrix": [
+          [
+            957,
+            43
+          ],
+          [
+            509,
+            491
+          ]
+        ]
+      }
+    },
+    "onnx_benchmark": {
+      "model": "image_baseline_efficientnet_b0",
+      "backbone": "efficientnet_b0",
+      "checkpoint_sha256": "fe5d14e2f1ec5e81d917c21d45d7f3b0a521285cee0a3f1bc40fabbb9638a401",
+      "onnx_filename": "image_baseline_v1.onnx",
+      "onnx_sha256": "a092c590def13ab5a6fa6fc7b39d657cafbd30d642ffb464a55e615e6fb13cb3",
+      "fp32_size_mb": 15.2683,
+      "image_size": 224,
+      "logit_parity_max_abs_diff": 3.816187381744385e-05,
+      "prob_parity_max_abs_diff": 9.5367431640625e-06,
+      "parity_atol": 0.00025,
+      "parity_passed": true
+    }
+  },
   "v1": {
     "baseline": {
       "model": "efficientnet_b0_frame_avg",

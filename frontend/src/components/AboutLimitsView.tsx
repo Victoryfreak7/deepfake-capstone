@@ -1,138 +1,170 @@
+import { WaveDivider } from "./WaveDivider";
+
+const SPEC_ROWS = [
+  { label: "MODALITIES", value: "VIDEO (.MP4/.MOV/.WEBM) + STILL IMAGE (.JPG/.PNG/.WEBP)" },
+  { label: "VIDEO RELEASE", value: "baseline-v3-ffpp-celebdf · 0.64 THR (VAL-F1)" },
+  { label: "VIDEO ARTIFACT", value: "baseline_v3_ffpp.onnx · 15.29 MB FP32" },
+  { label: "IMAGE RELEASE", value: "image-v1-140k-genimage-b0 · 0.52 THR (VAL-F1)" },
+  { label: "IMAGE ARTIFACT", value: "image_baseline_v1.onnx · 15.27 MB FP32" },
+  { label: "FACE DETECTOR", value: "YuNet 2023mar · FULL-IMAGE FALLBACK (STILLS)" },
+  { label: "CELEB-DF V2 (SEALED)", value: "0.7539 AUC · 44.9% FPR (80/178 REAL)" },
+  { label: "GENIMAGE UNSEEN", value: "0.8269 AUC · 49.1% REC (VQDM + WUKONG)" },
+  { label: "LOW-LIGHT WEBCAM", value: "0.968 FP (SINGLE REAL CLIP, NOT A RATE)" },
+  { label: "RETENTION", value: "24H AUTO-EXPIRE · INSTANT USER DELETE" },
+  { label: "LICENSES", value: "FF++ / CELEB-DF: NON-COMMERCIAL RESEARCH ONLY" },
+  { label: "TYPOGRAPHY", value: "SYNE · INSTRUMENT SERIF · SCHIBSTED GROTESK · JETBRAINS MONO" },
+];
+
 export default function AboutLimitsView() {
   return (
-    <div className="space-y-6">
-      <header className="space-y-1.5">
-        <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
-          Methodology &amp; Guardrails
+    <div className="space-y-10">
+      <header className="space-y-3">
+        <p className="font-mono text-[10px] font-semibold tracking-[0.22em] text-[var(--acc)] uppercase">
+          Chapter 03 · Methodology, Guardrails &amp; Colophon
         </p>
-        <h2 className="font-display text-3xl text-zinc-100">About &amp; Screening Limits</h2>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-400">
-          VeritasScan is a reproducible research screening workstation designed to evaluate and
-          expose model failure under dataset shift. Its outputs provide statistical risk
-          indicators—never forensic certainty or legal proof.
+        <h2 className="leading-[0.95] text-[var(--fg)]">
+          <span className="font-display text-[clamp(2.4rem,6vw,4.8rem)] uppercase">LIMITS</span>{" "}
+          <span className="font-serif-editorial italic text-[clamp(2.6rem,6.4vw,5.2rem)] text-[var(--acc)]">
+            &amp; colophon.
+          </span>
+        </h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[var(--dim)] sm:text-base">
+          VeritasScan is a reproducible screening lab built to expose model failure under dataset
+          shift. Every score is a statistical risk signal—never forensic certainty or legal proof.
         </p>
       </header>
 
       <section
         aria-label="Statistical evidence disclaimer"
-        className="rounded-xl border border-amber-400/25 bg-amber-400/[0.06] p-5"
+        className="cz-card rounded-2xl p-5 sm:p-6"
+        style={{
+          borderColor: "var(--warn-bd)",
+          background: "color-mix(in srgb, var(--warn) 6%, var(--card))",
+        }}
       >
-        <p className="font-mono text-[10px] tracking-[0.16em] text-amber-300 uppercase">
+        <p className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[var(--warn)] uppercase">
           Non-Proof Statement
         </p>
-        <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">
+        <p className="mt-2 text-sm leading-relaxed text-[var(--fg-soft)]">
           Every probability, verdict badge (<em>Likely Manipulated</em>, <em>Uncertain</em>,{" "}
-          <em>Likely Authentic</em>, <em>No Face Detected</em>), and timeline score represents
-          statistical evidence from a trained neural classifier on finite datasets—not proof of
-          authenticity or manipulation. Never rely on automated scores alone for legal, journalistic,
-          employment, or disciplinary decisions.
+          <em>Likely Authentic</em>, <em>No Face Detected</em>), and timeline score reflects
+          statistical patterns from finite research datasets—never proof of authenticity or
+          manipulation. Never rely on automated scores alone for legal, journalistic, employment,
+          or disciplinary decisions.
         </p>
       </section>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <article className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5">
-          <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
-            Current Runtime
+      <div className="grid gap-5 md:grid-cols-2">
+        <article className="cz-card rounded-2xl p-6">
+          <p className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[var(--acc)] uppercase">
+            Video Runtime · baseline-v3-ffpp-celebdf
           </p>
-          <h3 className="font-display mt-1 text-xl text-zinc-100">
-            Evidence-Driven Video Screening
+          <h3 className="font-serif-editorial italic mt-1 text-3xl text-[var(--fg)]">
+            FF++ c23 &rarr; Sealed Celeb-DF v2
           </h3>
-          <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-300">
+          <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-[var(--fg-soft)]">
             <li>
-              <span className="font-mono text-zinc-400">01 · Face Tracking:</span> Extracts
-              overlapping 16-frame clips (<span className="font-mono">224×224</span>) with
-              stabilized face crops; returns <span className="font-mono">no_face</span> explicitly
-              when no analyzable face is detected.
+              <span className="font-mono text-[var(--dim)]">01 · Clips:</span> Overlapping 16-frame
+              sequences (<span className="font-mono">224×224</span>) with YuNet face tracking;
+              returns <span className="font-mono">no_face</span> explicitly when no analyzable face
+              is found.
             </li>
             <li>
-              <span className="font-mono text-zinc-400">02 · Model Release:</span> The promoted{" "}
-              <span className="font-mono">baseline-v3-ffpp-celebdf</span> release runs{" "}
-              <strong>YuNet + EfficientNet-B0</strong> (frame-average FP32 ONNX) via CPU workers.
-              Its SHA-256 hash, detector, threshold (<span className="font-mono">0.64</span>), and
-              aggregation policy are published at{" "}
-              <span className="font-mono">/v1/model-release</span>.
+              <span className="font-mono text-[var(--dim)]">02 · Model:</span>{" "}
+              <strong>YuNet + EfficientNet-B0</strong> frame-average FP32 ONNX (threshold{" "}
+              <span className="font-mono tabular-nums">0.64</span>, SHA-256 verified at{" "}
+              <span className="font-mono">/v1/model-release</span>). Outperformed dual-stream VTT
+              (<span className="font-mono tabular-nums">0.9844</span> vs{" "}
+              <span className="font-mono tabular-nums">0.9332</span> test AUC).
             </li>
             <li>
-              <span className="font-mono text-zinc-400">03 · Grounded Explainer:</span> Summarizes
-              only verified JSON clip timestamps and scores, falling back deterministically if any
-              unverified claim or timestamp is detected.
-            </li>
-            <li>
-              <span className="font-mono text-zinc-400">Research Finding:</span> The simpler
-              EfficientNet-B0 baseline outperformed the dual-stream VTT in the reported ablations;
-              the VTT is retained as an evaluated research direction, not presented as a superior
-              architecture.
+              <span className="font-mono text-[var(--dim)]">03 · Drop:</span> FF++ val{" "}
+              <strong className="text-[var(--ok)]">0.9896</strong> &rarr; untouched Celeb-DF v2{" "}
+              <strong className="text-[var(--warn)]">0.7539</strong> (&minus;0.2357). At{" "}
+              <span className="font-mono">0.64</span>, <strong>80/178 real videos (44.9%)</strong>{" "}
+              were flagged; one real low-light webcam clip scored{" "}
+              <strong className="text-[var(--err)]">0.968</strong>.
             </li>
           </ul>
         </article>
 
-        <article className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5">
-          <p className="font-mono text-[10px] tracking-[0.16em] text-amber-300 uppercase">
-            Training Data Caveat
+        <article className="cz-card rounded-2xl p-6">
+          <p className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[var(--acc)] uppercase">
+            Still-Image Runtime · image-v1-140k-genimage-b0
           </p>
-          <h3 className="font-display mt-1 text-xl text-zinc-100">
-            Cross-Dataset &amp; Research License Limits
+          <h3 className="font-serif-editorial italic mt-1 text-3xl text-[var(--fg)]">
+            140k + GenImage &rarr; VQDM &amp; Wukong
           </h3>
-          <p className="mt-3 text-xs leading-relaxed text-zinc-300">
-            The promoted model trained strictly on FaceForensics++ (<span className="font-mono">c23</span>,{" "}
-            <span className="font-mono tabular-nums">720</span> real /{" "}
-            <span className="font-mono tabular-nums">2,880</span> fake train videos). While FF++
-            validation reached <strong className="text-zinc-100">0.9896 ROC-AUC</strong>, single-shot
-            transfer to untouched Celeb-DF v2 dropped to{" "}
-            <strong className="text-amber-200">0.7539 ROC-AUC</strong> (−0.2357): at the shipped{" "}
-            <span className="font-mono">0.64</span> threshold, <strong>80 of 178 real videos (44.9%)</strong>{" "}
-            were flagged as manipulated (26.40% even at the stricter <span className="font-mono">0.83</span>{" "}
-            threshold). One self-recorded real night-time webcam clip also scored{" "}
-            <span className="font-mono text-rose-200">0.968</span> (single example, not a rate).
-          </p>
-          <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
-            FaceForensics++ and Celeb-DF v2 weights are for{" "}
-            <strong className="text-zinc-200">non-commercial academic research only</strong>; commercial
-            deployment requires replacing the weights with commercially licensed or consented data.
-          </p>
+          <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-[var(--fg-soft)]">
+            <li>
+              <span className="font-mono text-[var(--dim)]">01 · Routing:</span> Still uploads (
+              <span className="font-mono">.jpg/.jpeg/.png/.webp</span>) bypass the video model and
+              load the dedicated single-frame ONNX graph.
+            </li>
+            <li>
+              <span className="font-mono text-[var(--dim)]">02 · Crop Mode:</span> YuNet crops
+              around faces when detected; non-face scenes fall back cleanly to{" "}
+              <span className="font-mono">full_image</span> resize (<span className="font-mono">224×224</span>).
+            </li>
+            <li>
+              <span className="font-mono text-[var(--dim)]">03 · Drop:</span> In-domain test{" "}
+              <strong className="text-[var(--ok)]">0.9975</strong> (recall{" "}
+              <span className="font-mono tabular-nums">97.4%</span>) &rarr; unseen{" "}
+              <span className="font-mono">VQDM + Wukong</span>{" "}
+              <strong className="text-[var(--warn)]">0.8269</strong> (&minus;0.1706, recall{" "}
+              <strong className="text-[var(--err)]">49.1%</strong>, 509/1000 missed fakes).
+            </li>
+          </ul>
         </article>
       </div>
 
-      <section className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5">
-        <p className="font-mono text-[10px] tracking-[0.16em] text-zinc-400 uppercase">
-          Operational Constraints &amp; Privacy
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          {
+            title: "Visual Only",
+            body: "No audio track or voice-cloning inspection is performed.",
+          },
+          {
+            title: "Compression Shift",
+            body: "Heavy re-encoding (CRF 40) and low-resolution scaling erase artifact cues.",
+          },
+          {
+            title: "Sealed Benchmarks",
+            body: "Celeb-DF v2 stays sealed; tuning against it would contaminate the drop.",
+          },
+          {
+            title: "Data Hygiene",
+            body: "Explicit consent required; uploads expire within 24h or on instant delete.",
+          },
+        ].map((item) => (
+          <div key={item.title} className="cz-inset rounded-xl p-4">
+            <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--fg)] uppercase">
+              {item.title}
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">{item.body}</p>
+          </div>
+        ))}
+      </div>
+
+      <WaveDivider />
+
+      {/* Colophon specification block matching reference */}
+      <section aria-label="Technical colophon specifications" className="pt-2">
+        <p className="font-display text-[clamp(2.8rem,9vw,6.8rem)] leading-[0.88] text-[var(--fg)] uppercase">
+          2 <span className="font-serif-editorial italic font-normal text-[var(--acc)]">models</span>
         </p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-lg border border-white/[0.06] bg-[#141416] p-3.5">
-            <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
-              Visual Only
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-              No audio track or voice-cloning inspection is performed.
-            </p>
-          </div>
-          <div className="rounded-lg border border-white/[0.06] bg-[#141416] p-3.5">
-            <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
-              Compression Shift
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-              Heavy re-encoding (e.g., CRF 40) and low-resolution scaling degrade artifact cues and
-              face detection.
-            </p>
-          </div>
-          <div className="rounded-lg border border-white/[0.06] bg-[#141416] p-3.5">
-            <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
-              Cross-Dataset
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-              FF++ val 0.9896 &rarr; untouched Celeb-DF v2 0.7539 ROC-AUC (&minus;0.2357).
-            </p>
-          </div>
-          <div className="rounded-lg border border-white/[0.06] bg-[#141416] p-3.5">
-            <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
-              Data Hygiene
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-              Explicit consent required; raw uploads expire automatically within 24h or on instant
-              user deletion.
-            </p>
-          </div>
-        </div>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--dim)]">
+          Everything deployed is open-source, SHA-256 locked, and traceable to saved JSON artifacts.
+        </p>
+
+        <dl className="mt-8 max-w-3xl border-t border-[var(--bd)] font-mono text-[11px] tabular-nums">
+          {SPEC_ROWS.map((row) => (
+            <div key={row.label} className="cz-spec-row">
+              <dt className="tracking-[0.14em] text-[var(--dim)] uppercase">{row.label}</dt>
+              <dd className="font-semibold text-[var(--fg)] sm:text-right">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </div>
   );

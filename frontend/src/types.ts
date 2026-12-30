@@ -306,8 +306,51 @@ export interface OODWebcamCheck {
   note: string;
 }
 
+export interface ImageSplitMetrics {
+  n: number;
+  threshold: number;
+  roc_auc: number;
+  pr_auc: number;
+  f1: number;
+  recall: number;
+  specificity: number;
+  fpr: number;
+  confusion_matrix: number[][];
+}
+
+export interface ImageBaselineReport {
+  experiment: string;
+  backbone: string;
+  seed: number;
+  threshold_selected_on: string;
+  threshold: number;
+  val_metrics: ImageSplitMetrics;
+  test_metrics: ImageSplitMetrics;
+  external_test_metrics: ImageSplitMetrics;
+}
+
+export interface ImageOnnxBenchmark {
+  model: string;
+  backbone: string;
+  checkpoint_sha256: string;
+  onnx_filename: string;
+  onnx_sha256: string;
+  fp32_size_mb: number;
+  image_size: number;
+  logit_parity_max_abs_diff: number;
+  prob_parity_max_abs_diff: number;
+  parity_atol: number;
+  parity_passed: boolean;
+}
+
+export interface ImageV1Benchmarks {
+  baseline: ImageBaselineReport | null;
+  onnx_benchmark: ImageOnnxBenchmark | null;
+}
+
 export interface BenchmarksResponse {
   protocol_v1: ProtocolV1Benchmarks;
+  image_v1?: ImageV1Benchmarks | null;
   v1: {
     baseline: RunBenchmarkResult | null;
     ablation: AblationReport | null;

@@ -21,12 +21,22 @@ import AboutLimitsView from "./components/AboutLimitsView";
 import BenchmarksView from "./components/BenchmarksView";
 import ChapterBridge from "./components/ChapterBridge";
 import SegmentTimeline from "./components/SegmentTimeline";
+import StrataSection from "./components/StrataSection";
+import { ScrollWaveProgress, WaveDivider } from "./components/WaveDivider";
 import type { JobRecord, JobStatus, SegmentScore, UserInfo, Verdict } from "./types";
 
 type ActiveTab = "analyze" | "benchmarks" | "about";
+type ThemeMode = "black" | "light";
 
 const ALLOWED_EXTENSIONS = [".mp4", ".mov", ".webm", ".jpg", ".jpeg", ".png", ".webp"];
+const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const MAX_LOCAL_MB = 100;
+const THEME_STORAGE_KEY = "vs_theme";
+
+function isImagePath(storageKey: string): boolean {
+  const lower = storageKey.toLowerCase();
+  return IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
 
 function formatPercent(value: number | null | undefined): string {
   if (typeof value !== "number" || Number.isNaN(value)) return "N/A";
@@ -34,23 +44,21 @@ function formatPercent(value: number | null | undefined): string {
 }
 
 function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function jobStatusBadgeClass(status: JobStatus): string {
   switch (status) {
     case "completed":
-      return "border-emerald-400/25 bg-emerald-400/12 text-emerald-200";
+      return "badge-ok";
     case "queued":
     case "processing":
-      return "border-amber-400/25 bg-amber-400/12 text-amber-200";
+      return "badge-warn";
     case "failed":
-      return "border-rose-400/25 bg-rose-400/12 text-rose-200";
+      return "badge-err";
     default:
-      return "border-white/[0.1] bg-zinc-500/15 text-zinc-300";
+      return "badge-neutral";
   }
 }
 
@@ -64,35 +72,48 @@ function verdictMeta(verdict: Verdict | undefined): {
     case "likely_manipulated":
       return {
         label: "Likely Manipulated",
-        badgeClass: "border-rose-400/25 bg-rose-400/[0.08] text-rose-100",
-        pillClass: "border-rose-400/30 bg-rose-400/15 text-rose-200",
-        note: "Elevated statistical manipulation score across face-tracked segments. Statistical evidence is not proof.",
+        badgeClass: "badge-err",
+        pillClass: "badge-err",
+        note: "Elevated statistical manipulation score. Statistical evidence is not forensic proof.",
       };
     case "likely_authentic":
       return {
         label: "Likely Authentic",
-        badgeClass: "border-emerald-400/25 bg-emerald-400/[0.08] text-emerald-100",
-        pillClass: "border-emerald-400/30 bg-emerald-400/15 text-emerald-200",
-        note: "Low statistical manipulation score across evaluated clips. Statistical evidence is not proof and does not guarantee authenticity.",
+        badgeClass: "badge-ok",
+        pillClass: "badge-ok",
+        note: "Low statistical manipulation score. Statistical evidence is not proof and cannot guarantee authenticity.",
       };
     case "uncertain":
       return {
-        label: "Uncertain (Borderline Confidence)",
-        badgeClass: "border-amber-400/25 bg-amber-400/[0.08] text-amber-100",
-        pillClass: "border-amber-400/30 bg-amber-400/15 text-amber-200",
-        note: "Model probability falls within the uncertain band; treat output as inconclusive statistical evidence, not proof.",
+        label: "Uncertain (Borderline)",
+        badgeClass: "badge-warn",
+        pillClass: "badge-warn",
+        note: "Score falls inside the uncertain confidence band; treat as inconclusive statistical evidence, not proof.",
       };
     default:
       return {
         label: "No Face Detected",
-        badgeClass: "border-white/[0.12] bg-zinc-500/10 text-zinc-200",
-        pillClass: "border-white/[0.12] bg-zinc-500/15 text-zinc-300",
-        note: "No analyzable face sequence was detected, so no score was computed. Statistical evidence is not proof.",
+        badgeClass: "badge-neutral",
+        pillClass: "badge-neutral",
+        note: "No analyzable face sequence was detected, so no score was computed.",
       };
   }
 }
 
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === "light" || saved === "black") return saved;
+  } catch {
+    // ignore storage restrictions
+  }
+  return "black";
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [scrollPx, setScrollPx] = useState(0);
   const [activeTab, setActiveTab] = useState<ActiveTab>(
     IS_STATIC_DEMO_MODE ? "benchmarks" : "analyze",
   );
@@ -112,8 +133,8 @@ export default function App() {
 
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [activeJob, setActiveJob] = useState<JobRecord | null>(null);
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [videoError, setVideoError] = useState<string | null>(null);
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [currentVideoTime, setCurrentVideoTime] = useState<number>(0);
   const [hasVideoPosition, setHasVideoPosition] = useState<boolean>(false);
   const [videoDuration, setVideoDuration] = useState<number>(0);
@@ -144,6 +165,37 @@ export default function App() {
   const consentId = useId();
   const progressId = useId();
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const y = Math.max(0, window.scrollY);
+        setScrollPx(Math.min(9999, Math.round(y)));
+        setScrollProgress(Math.min(1, y / maxScroll));
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   const resetAuthenticatedState = useCallback((notice: string, authNotice: string | null = null) => {
     setStoredToken(null);
     setUser(null);
@@ -153,15 +205,13 @@ export default function App() {
     setAuthError(authNotice);
     setJobs([]);
     setActiveJob(null);
-    setVideoUrl(null);
-    setVideoError(null);
+    setMediaUrl(null);
+    setMediaError(null);
     setCurrentVideoTime(0);
     setHasVideoPosition(false);
     setVideoDuration(0);
     setSelectedFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
     setConsent(false);
     setUploadProgress(0);
     setUploadPhase("idle");
@@ -187,7 +237,6 @@ export default function App() {
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return;
-
     const controller = new AbortController();
     fetchCurrentUser(controller.signal)
       .then((me) => {
@@ -202,58 +251,53 @@ export default function App() {
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        if (!(err instanceof SessionExpiredError)) {
-          setStoredToken(null);
-        }
+        if (!(err instanceof SessionExpiredError)) setStoredToken(null);
       });
-
     return () => controller.abort();
   }, []);
 
-  // Reset per-job playback & transient error UI when selecting another job.
   useEffect(() => {
     setCurrentVideoTime(0);
     setHasVideoPosition(false);
     setVideoDuration(0);
-    setVideoError(null);
+    setMediaError(null);
     setExplainError(null);
     setActionError(null);
     pendingSeekRef.current = null;
   }, [activeJob?.id]);
 
-  // Fetch video URL for finished jobs and poll queued/processing jobs.
   useEffect(() => {
     if (!activeJob) {
-      setVideoUrl(null);
+      setMediaUrl(null);
       return;
     }
 
     const jobId = activeJob.id;
-    const videoController = new AbortController();
+    const mediaController = new AbortController();
 
     if (activeJob.status === "completed" || activeJob.status === "no_face") {
-      getVideoUrl(jobId, videoController.signal)
+      getVideoUrl(jobId, mediaController.signal)
         .then((url) => {
-          if (!videoController.signal.aborted) {
-            setVideoUrl(url);
-            setVideoError(null);
+          if (!mediaController.signal.aborted) {
+            setMediaUrl(url);
+            setMediaError(null);
           }
         })
         .catch((err) => {
-          if (videoController.signal.aborted) return;
-          setVideoUrl(null);
+          if (mediaController.signal.aborted) return;
+          setMediaUrl(null);
           if (!(err instanceof SessionExpiredError)) {
-            setVideoError(
-              "Video playback is unavailable (the raw upload may have expired or been deleted).",
+            setMediaError(
+              "Media preview is unavailable (the raw upload may have expired or been deleted).",
             );
           }
         });
     } else {
-      setVideoUrl(null);
+      setMediaUrl(null);
     }
 
     if (activeJob.status !== "queued" && activeJob.status !== "processing") {
-      return () => videoController.abort();
+      return () => mediaController.abort();
     }
 
     let cancelled = false;
@@ -272,29 +316,24 @@ export default function App() {
           }
         })
         .catch(() => {
-          // 401 is handled globally via setSessionExpiredHandler; transient errors retry on next tick.
+          // 401 handled globally; transient errors retry on next tick.
         });
     }, 2000);
 
     return () => {
       cancelled = true;
-      videoController.abort();
+      mediaController.abort();
       window.clearInterval(timer);
     };
   }, [activeJob?.id, activeJob?.status]);
 
-  // Auto-request grounded explanation once when a completed/no_face job has result_json but no explanation_json.
   useEffect(() => {
     if (!activeJob) return;
     const isFinished = activeJob.status === "completed" || activeJob.status === "no_face";
-    if (!isFinished || !activeJob.result_json || activeJob.explanation_json) {
-      return;
-    }
+    if (!isFinished || !activeJob.result_json || activeJob.explanation_json) return;
 
     const jobId = activeJob.id;
-    if (autoExplainAttemptedRef.current.has(jobId)) {
-      return;
-    }
+    if (autoExplainAttemptedRef.current.has(jobId)) return;
 
     let settled = false;
     const controller = new AbortController();
@@ -322,16 +361,12 @@ export default function App() {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
-          setExplainBusy(false);
-        }
+        if (!controller.signal.aborted) setExplainBusy(false);
       });
 
     return () => {
       controller.abort();
-      if (!settled) {
-        autoExplainAttemptedRef.current.delete(jobId);
-      }
+      if (!settled) autoExplainAttemptedRef.current.delete(jobId);
       setExplainBusy(false);
     };
   }, [activeJob?.id, activeJob?.status, activeJob?.result_json, activeJob?.explanation_json]);
@@ -342,11 +377,8 @@ export default function App() {
       const nextMode = authMode === "login" ? "register" : "login";
       setAuthMode(nextMode);
       setAuthError(null);
-      if (nextMode === "login") {
-        loginTabRef.current?.focus();
-      } else {
-        registerTabRef.current?.focus();
-      }
+      if (nextMode === "login") loginTabRef.current?.focus();
+      else registerTabRef.current?.focus();
     } else if (event.key === "Home") {
       event.preventDefault();
       setAuthMode("login");
@@ -365,9 +397,7 @@ export default function App() {
     setAuthError(null);
     setAuthBusy(true);
     try {
-      if (authMode === "register") {
-        await registerUser(email, password);
-      }
+      if (authMode === "register") await registerUser(email, password);
       const { access_token } = await loginUser(email, password);
       setStoredToken(access_token);
       const me = await fetchCurrentUser();
@@ -392,12 +422,14 @@ export default function App() {
     e.preventDefault();
     setUploadError(null);
     if (!selectedFile) {
-      setUploadError("Please choose an MP4, MOV, or WebM video.");
+      setUploadError("Please choose an MP4, MOV, WebM video or JPG, PNG, WebP image.");
       return;
     }
     const lowerName = selectedFile.name.toLowerCase();
     if (!ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
-      setUploadError("Unsupported file extension. Allowed: .mp4, .mov, .webm, .jpg, .jpeg, .png, .webp.");
+      setUploadError(
+        "Unsupported file extension. Allowed: .mp4, .mov, .webm, .jpg, .jpeg, .png, .webp.",
+      );
       return;
     }
     if (selectedFile.size > MAX_LOCAL_MB * 1024 * 1024) {
@@ -437,13 +469,11 @@ export default function App() {
       setActiveJob(started);
       setJobs((prev) => [started, ...prev.filter((j) => j.id !== started.id)]);
       setSelectedFile(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setConsent(false);
       setStatusMessage(
         started.status === "queued" || started.status === "processing"
-          ? "Video uploaded and queued for worker analysis."
+          ? "Media uploaded and queued for analysis."
           : `Analysis finished (${started.status}).`,
       );
     } catch (err) {
@@ -483,17 +513,14 @@ export default function App() {
 
   function seekToTimestamp(startSec: number, labelScore?: number) {
     const targetSec = Math.max(0, startSec);
-    if (!videoUrl) {
+    if (!mediaUrl) {
       setStatusMessage("Video playback is unavailable for seeking.");
       return;
     }
-
     setCurrentVideoTime(targetSec);
     setHasVideoPosition(true);
-
     const video = videoRef.current;
     if (!video) return;
-
     if (video.readyState === 0) {
       pendingSeekRef.current = targetSec;
       video.load();
@@ -502,7 +529,6 @@ export default function App() {
       video.currentTime = targetSec;
       video.play().catch(() => {});
     }
-
     video.scrollIntoView({ behavior: "smooth", block: "nearest" });
     const scoreSuffix =
       typeof labelScore === "number" ? ` (score ${(labelScore * 100).toFixed(1)}%)` : "";
@@ -516,9 +542,7 @@ export default function App() {
   function handleVideoLoadedMetadata() {
     const video = videoRef.current;
     if (!video) return;
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-      setVideoDuration(video.duration);
-    }
+    if (Number.isFinite(video.duration) && video.duration > 0) setVideoDuration(video.duration);
     if (pendingSeekRef.current !== null) {
       const target = pendingSeekRef.current;
       pendingSeekRef.current = null;
@@ -540,9 +564,7 @@ export default function App() {
     const video = videoRef.current;
     if (!video) return;
     setCurrentVideoTime(video.currentTime);
-    if (video.currentTime > 0 || !video.paused) {
-      setHasVideoPosition(true);
-    }
+    if (video.currentTime > 0 || !video.paused) setHasVideoPosition(true);
   }
 
   function openDeleteConfirm(jobId: string) {
@@ -566,7 +588,7 @@ export default function App() {
         setActiveJob((current) => (current?.id === id ? remaining[0] ?? null : current));
         return remaining;
       });
-      setStatusMessage("Deleted video, derived frames, and job results.");
+      setStatusMessage("Deleted media upload, derived artifacts, and job results.");
     } catch (err) {
       deleteDialogRef.current?.close();
       setPendingDeleteId(null);
@@ -580,41 +602,12 @@ export default function App() {
     }
   }
 
-  const verdictInfo = activeJob?.result_json ? verdictMeta(activeJob.result_json.verdict) : null;
-
   useEffect(() => {
-    const supportsScrollTargetGroup =
-      typeof CSS !== "undefined" &&
-      typeof CSS.supports === "function" &&
-      CSS.supports("scroll-target-group: auto");
-
     const sectionIds: { id: string; tab: ActiveTab }[] = [
       { id: "section-analyze", tab: "analyze" },
       { id: "section-benchmarks", tab: "benchmarks" },
       { id: "section-about", tab: "about" },
     ];
-
-    if (supportsScrollTargetGroup) {
-      const syncAria = () => {
-        const navLinks = document.querySelectorAll<HTMLAnchorElement>(".vs-scrollspy-nav a");
-        const activeLink = document.querySelector<HTMLAnchorElement>(
-          ".vs-scrollspy-nav a:target-current",
-        );
-        navLinks.forEach((link) => {
-          const isCurrent = link === activeLink;
-          link.setAttribute("aria-current", isCurrent ? "true" : "false");
-          if (isCurrent) {
-            const href = link.getAttribute("href") ?? "";
-            const match = sectionIds.find((item) => `#${item.id}` === href);
-            if (match) setActiveTab(match.tab);
-          }
-        });
-      };
-      syncAria();
-      document.addEventListener("scrollend", syncAria);
-      return () => document.removeEventListener("scrollend", syncAria);
-    }
-
     const elements = sectionIds
       .map((item) => document.getElementById(item.id))
       .filter((el): el is HTMLElement => el !== null);
@@ -625,13 +618,7 @@ export default function App() {
         const visible = entries.find((entry) => entry.isIntersecting);
         if (!visible) return;
         const match = sectionIds.find((item) => item.id === visible.target.id);
-        if (!match) return;
-        setActiveTab(match.tab);
-        document.querySelectorAll<HTMLAnchorElement>(".vs-scrollspy-nav a").forEach((link) => {
-          const isCurrent = link.getAttribute("href") === `#${match.id}`;
-          link.classList.toggle("target-current", isCurrent);
-          link.setAttribute("aria-current", isCurrent ? "true" : "false");
-        });
+        if (match) setActiveTab(match.tab);
       },
       { rootMargin: "-35% 0px -55% 0px", threshold: 0 },
     );
@@ -649,53 +636,69 @@ export default function App() {
     else if (targetId === "section-about") setActiveTab("about");
   }, []);
 
+  const verdictInfo = activeJob?.result_json ? verdictMeta(activeJob.result_json.verdict) : null;
+  const activeIsImage = activeJob
+    ? activeJob.result_json?.metadata?.media_type === "image" || isImagePath(activeJob.storage_key)
+    : false;
+  const activeMeta = activeJob?.result_json?.metadata ?? {};
+  const isSingleStreamVideo =
+    !activeIsImage &&
+    (activeMeta.schema === "single_stream_baseline" ||
+      activeJob?.result_json?.stream_scores?.motion == null);
+
   const navItems: { id: ActiveTab; sectionId: string; label: string; eyebrow: string }[] = [
     { id: "analyze", sectionId: "section-analyze", label: "Analyze", eyebrow: "01" },
     { id: "benchmarks", sectionId: "section-benchmarks", label: "Benchmarks", eyebrow: "02" },
-    { id: "about", sectionId: "section-about", label: "About / Limits", eyebrow: "03" },
+    { id: "about", sectionId: "section-about", label: "Limits", eyebrow: "03" },
   ];
 
+  const scrollLabel = String(scrollPx).padStart(4, "0");
+
   return (
-    <div className="vs-shell-bg min-h-screen text-zinc-100">
+    <div className="relative min-h-screen text-[var(--fg)]">
+      {/* Subtle archival film grain */}
+      <div className="cz-grain" aria-hidden="true" />
+
       <a
         href="#main-content"
-        className="visually-hidden rounded bg-[#b8a9f5] px-3 py-2 font-semibold text-[#141416] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50"
+        className="visually-hidden rounded-full bg-[var(--acc)] px-4 py-2 font-mono text-xs font-bold text-[var(--acc-fg)] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70]"
       >
         Skip to main content
       </a>
 
-      {/* Sleek Apple-style sticky frosted top navigation bar */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#111114]/78 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      {/* Floating organic glass pill navbar inspired by celezen4dcache */}
+      <header className="pointer-events-none fixed top-0 right-0 left-0 z-50">
+        <div className="mx-auto flex h-[58px] max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-6 lg:px-10">
+          {/* Left brand pill */}
           <a
             href="#hero"
             onClick={(e) => {
               e.preventDefault();
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className="flex shrink-0 items-center gap-2.5 text-zinc-100 transition-opacity hover:opacity-85"
+            className="cz-pill pointer-events-auto inline-flex h-9 shrink-0 items-center gap-2 px-3.5 font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--fg)] uppercase"
           >
-            <span
-              aria-hidden="true"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-[#b8a9f5]/35 bg-[#a78bfa]/15 text-[#c8bcff]"
-            >
-              <svg
-                viewBox="0 0 20 20"
-                fill="none"
-                className="h-3.5 w-3.5"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              >
-                <rect x="3" y="3" width="14" height="14" rx="2.5" />
-                <path d="M5.5 14.5L14.5 5.5" />
-              </svg>
-            </span>
-            <span className="font-display text-lg leading-none">VeritasScan</span>
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--acc)]" />
+            <span className="hidden sm:inline">VERITASSCAN // V1</span>
+            <span className="sm:hidden">VERITASSCAN</span>
           </a>
 
+          {/* Center scroll telemetry HUD pill (desktop only) */}
+          <div
+            aria-hidden="true"
+            className="cz-pill pointer-events-none hidden h-9 items-center gap-3 px-4 font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--dim)] uppercase tabular-nums xl:inline-flex"
+          >
+            <span>
+              SHIFT <strong className="text-[var(--fg)]">&minus;0.24</strong> AUC
+            </span>
+            <span className="opacity-30">|</span>
+            <span>SCROLL {scrollLabel}</span>
+          </div>
+
+          {/* Center-right nav pill group */}
           <nav
             aria-label="Workspace navigation"
-            className="vs-scrollspy-nav vs-h-scroll flex flex-nowrap items-center gap-1 overflow-x-auto pb-0"
+            className="cz-pill vs-scrollspy-nav pointer-events-auto hidden h-9 items-center gap-0.5 p-1 md:inline-flex"
           >
             {navItems.map((item) => {
               const isCurrent = activeTab === item.id;
@@ -708,161 +711,241 @@ export default function App() {
                     e.preventDefault();
                     scrollToSection(item.sectionId);
                   }}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent px-3 text-xs font-medium text-zinc-400 transition-all hover:text-white"
+                  className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-mono text-[10px] font-semibold tracking-[0.1em] text-[var(--dim)] uppercase transition-colors hover:text-[var(--fg)]"
                 >
-                  <span className="vs-nav-eyebrow hidden font-mono text-[10px] tabular-nums text-zinc-500 sm:inline">
-                    {item.eyebrow}
-                  </span>
+                  <span className="vs-nav-eyebrow tabular-nums">{item.eyebrow}</span>
                   <span>{item.label}</span>
                 </a>
               );
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right controls: Black/Light organic toggle + GitHub + Auth */}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div
+              role="group"
+              aria-label="Color theme"
+              className="cz-pill inline-flex h-9 items-center p-1"
+            >
+              {(["black", "light"] as const).map((mode) => {
+                const active = theme === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTheme(mode)}
+                    className={`cz-pill-round h-7 px-2.5 font-mono text-[10px] font-semibold tracking-[0.06em] capitalize transition-colors ${
+                      active
+                        ? "bg-[var(--fg)] text-[var(--bg)]"
+                        : "text-[var(--dim)] hover:text-[var(--fg)]"
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                );
+              })}
+            </div>
+
             <a
               href="https://github.com/Victoryfreak7/deepfake-capstone"
               target="_blank"
               rel="noreferrer"
-              className="hidden h-8 items-center rounded-full border border-white/[0.1] px-3 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/[0.2] hover:text-white sm:inline-flex"
+              aria-label="View VeritasScan on GitHub"
+              className="cz-pill hidden h-9 items-center px-3 font-mono text-[10px] font-semibold tracking-[0.08em] text-[var(--fg-soft)] uppercase sm:inline-flex"
             >
               GitHub
             </a>
+
             {user ? (
               <button
                 type="button"
                 onClick={handleLogout}
-                className="h-8 rounded-full border border-white/[0.12] bg-white/[0.04] px-3 text-[11px] font-medium text-zinc-100 transition-colors hover:bg-white/[0.1]"
+                className="cz-pill h-9 px-3 font-mono text-[10px] font-semibold tracking-[0.08em] text-[var(--fg)] uppercase"
               >
-                Sign out
+                Out
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => scrollToSection("section-analyze")}
-                className="h-8 rounded-full bg-white px-3.5 text-[11px] font-semibold text-[#111114] transition-colors hover:bg-zinc-200"
+                className="cz-pill h-9 px-3.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-[var(--fg)] uppercase"
               >
                 Sign in
               </button>
             )}
           </div>
         </div>
+        <ScrollWaveProgress progress={scrollProgress} />
       </header>
 
       <div role="status" aria-live="polite" aria-atomic="true" className="visually-hidden">
         {statusMessage}
       </div>
 
-      {/* Apple-style centered hero */}
+      {/* Optical Editorial Hero */}
       <section
         id="hero"
         aria-label="VeritasScan introduction"
-        className="vs-hero-halo relative flex min-h-[78vh] flex-col items-center justify-center border-b border-white/[0.06] px-6 py-20 text-center"
+        className="relative flex min-h-[92svh] flex-col items-center justify-center overflow-hidden px-5 pt-24 pb-16 text-center sm:px-8"
       >
-        <p className="font-mono text-[11px] tracking-[0.26em] text-[#b8a9f5] uppercase">
-          VeritasScan &middot; Protocol v1
-        </p>
-        <h1 className="font-display mx-auto mt-4 max-w-4xl bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-5xl leading-[1.03] tracking-tight text-transparent sm:text-7xl md:text-[5.5rem]">
-          I measured why deepfake detectors fail.
-        </h1>
-        <p className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-lg">
-          FaceForensics++ trained. Untouched Celeb-DF v2 tested once. An honest ONNX screening
-          service built to expose dataset shift—never claim forensic proof.
-        </p>
-
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => scrollToSection("section-analyze")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-6 text-xs font-semibold text-[#111114] transition-transform hover:scale-[1.02] hover:bg-zinc-200"
-          >
-            <span>Screen a Video</span>
-            <span aria-hidden="true">&darr;</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection("section-benchmarks")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.16] bg-white/[0.04] px-6 text-xs font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/[0.3] hover:bg-white/[0.09]"
-          >
-            <span>See the Drop</span>
-            <span aria-hidden="true">&rarr;</span>
-          </button>
+        {/* Optical lens flare / black-hole photon ring backdrop */}
+        <div className="cz-lens" aria-hidden="true">
+          <div className="cz-lens-beam" />
+          <div className="cz-lens-core" />
+          <div className="cz-lens-ring-lg" />
+          <div className="cz-lens-ring-sm" />
         </div>
 
-        <div className="mt-14 grid w-full max-w-3xl grid-cols-3 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#141418]/70 backdrop-blur-md">
-          <div className="px-3 py-5 sm:px-6">
-            <p className="font-mono text-2xl font-semibold tabular-nums text-emerald-200 sm:text-4xl">
-              0.99
-            </p>
-            <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase sm:text-[10px]">
-              In-domain AUC
-            </p>
+        {/* Viewfinder corner registration marks */}
+        <span aria-hidden="true" className="cz-reg top-20 left-5 border-t border-l sm:left-10" />
+        <span aria-hidden="true" className="cz-reg top-20 right-5 border-t border-r sm:right-10" />
+        <span aria-hidden="true" className="cz-reg bottom-8 left-5 border-b border-l sm:left-10" />
+        <span aria-hidden="true" className="cz-reg bottom-8 right-5 border-b border-r sm:right-10" />
+
+        <div className="relative z-10 mx-auto max-w-6xl">
+          <p className="font-mono text-[10px] font-semibold tracking-[0.28em] text-[var(--acc)] uppercase">
+            I measured why &middot; Dual-Modality Screening Lab
+          </p>
+
+          <h1 className="mt-5 select-none leading-[0.9] tracking-tight text-[var(--fg)]">
+            <span className="font-display block text-[clamp(3rem,11.5vw,9.2rem)] uppercase">
+              DEEPFAKE
+            </span>
+            <span className="font-serif-editorial italic my-[-0.08em] block text-[clamp(3.3rem,12.2vw,9.8rem)] text-[var(--acc)]">
+              detectors
+            </span>
+            <span className="font-display block text-[clamp(3rem,11.5vw,9.2rem)] uppercase">
+              FAIL.
+            </span>
+          </h1>
+
+          <p className="mx-auto mt-7 max-w-2xl text-sm leading-relaxed text-[var(--dim)] sm:text-base">
+            Tested honestly across both <strong className="text-[var(--fg-soft)]">video</strong>{" "}
+            (FF++ &rarr; sealed Celeb-DF v2) and{" "}
+            <strong className="text-[var(--fg-soft)]">still images</strong> (140k + GenImage &rarr;
+            unseen VQDM &amp; Wukong). Upload media to run live FP32 ONNX screening—never claim
+            forensic proof.
+          </p>
+
+          <div className="mt-9 flex flex-wrap items-center justify-center gap-5">
+            <button
+              type="button"
+              onClick={() => scrollToSection("section-analyze")}
+              className="cz-cta inline-flex min-h-12 items-center gap-2 px-7 text-[11px]"
+            >
+              <span>Screen Media</span>
+              <span aria-hidden="true">&nearr;</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection("section-benchmarks")}
+              className="border-b border-[var(--bd-strong)] pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] text-[var(--fg)] uppercase transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+            >
+              Read Benchmarks &darr;
+            </button>
+
+            <span className="font-serif-editorial italic text-base text-[var(--dim)]">
+              2 modalities &middot; 2 ONNX models &middot; 74,518 samples
+            </span>
           </div>
-          <div className="px-3 py-5 sm:px-6">
-            <p className="font-mono text-2xl font-semibold tabular-nums text-amber-200 sm:text-4xl">
-              0.75
-            </p>
-            <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase sm:text-[10px]">
-              Unseen Celeb-DF
-            </p>
-          </div>
-          <div className="px-3 py-5 sm:px-6">
-            <p className="font-mono text-2xl font-semibold tabular-nums text-rose-300 sm:text-4xl">
-              45%
-            </p>
-            <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase sm:text-[10px]">
-              Real FPR @ 0.64
-            </p>
+
+          {/* Dual-Modality Hero Telemetry Strip */}
+          <div className="vs-kpi-strip mx-auto mt-14 max-w-4xl text-left">
+            <div className="cz-card rounded-2xl p-4">
+              <p className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[var(--dim)] uppercase">
+                Video In-Domain
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[var(--ok)]">
+                0.9896
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--dim)]">FF++ val ROC-AUC</p>
+            </div>
+            <div className="cz-card rounded-2xl p-4">
+              <p className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[var(--dim)] uppercase">
+                Video Sealed Shift
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[var(--warn)]">
+                0.7539
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--err)]">44.9% real FPR @ 0.64</p>
+            </div>
+            <div className="cz-card rounded-2xl p-4">
+              <p className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[var(--dim)] uppercase">
+                Image In-Domain
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[var(--ok)]">
+                0.9975
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--dim)]">140k + 5 GenImage</p>
+            </div>
+            <div className="cz-card rounded-2xl p-4">
+              <p className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[var(--dim)] uppercase">
+                Image Unseen Shift
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[var(--warn)]">
+                0.8269
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--err)]">49.1% VQDM+Wukong rec</p>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Main Content Workspace — vertical chapters separated by scroll-scrubbed horizontal runways */}
+      <WaveDivider />
+
+      <StrataSection />
+
+      {/* Main Content Workspace */}
       <main id="main-content" tabIndex={-1} className="min-w-0">
+        {/* Chapter 01: Analyze (Video + Still Image) */}
         <section
           id="section-analyze"
           tabIndex={-1}
-          aria-label="01 Analyze video clips"
-          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-8 sm:py-24"
+          aria-label="01 Analyze video or image"
+          className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16 sm:px-8 sm:py-24"
         >
           {!user ? (
-            <div className="space-y-6">
-              <header className="space-y-1.5">
-                <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
-                  Statistical Video Screening · Private Session
+            <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+              <header className="space-y-4">
+                <p className="font-mono text-[10px] font-semibold tracking-[0.22em] text-[var(--acc)] uppercase">
+                  Chapter 01 · Private Screening Session
                 </p>
-                <h2 className="font-display text-3xl text-zinc-100">
-                  Authenticate to Screen Video Clips
+                <h2 className="leading-[0.95] text-[var(--fg)]">
+                  <span className="font-display block text-[clamp(2.4rem,6vw,4.8rem)] uppercase">
+                    ANALYZE
+                  </span>
+                  <span className="font-serif-editorial italic block text-[clamp(2.6rem,6.4vw,5.2rem)] text-[var(--acc)]">
+                    video &amp; stills.
+                  </span>
                 </h2>
-                <p className="max-w-xl text-sm leading-relaxed text-zinc-400">
-                  Upload short facial clips for reproducible ONNX screening, segment-level playback
-                  inspection, and grounded plain-language summaries. Compare results against the
-                  published limits and failure analysis; outputs are statistical evidence, never
-                  forensic proof.
+                <p className="max-w-xl text-sm leading-relaxed text-[var(--dim)] sm:text-base">
+                  Upload a short facial clip (<span className="font-mono text-[var(--fg-soft)]">.mp4 / .mov / .webm</span>)
+                  or a still image (<span className="font-mono text-[var(--fg-soft)]">.jpg / .png / .webp</span>).
+                  Videos route to <span className="font-mono">baseline-v3-ffpp-celebdf</span>; stills route
+                  directly to <span className="font-mono">image-v1-140k-genimage-b0</span> with YuNet crop
+                  and full-image fallback.
                 </p>
+
+                {IS_STATIC_DEMO_MODE && (
+                  <div
+                    role="note"
+                    className="badge-warn max-w-xl rounded-xl px-4 py-3 text-xs leading-relaxed"
+                  >
+                    <strong className="font-mono text-[10px] tracking-[0.14em] uppercase">
+                      Static Showcase Mode ·{" "}
+                    </strong>
+                    No backend API URL (<span className="font-mono">VITE_API_BASE_URL</span>) is
+                    connected. Explore verified results in <strong>Benchmarks</strong> and{" "}
+                    <strong>Limits</strong>.
+                  </div>
+                )}
               </header>
 
-              {IS_STATIC_DEMO_MODE && (
+              <section aria-label="Authentication" className="cz-card w-full max-w-md rounded-2xl p-6 lg:justify-self-end">
                 <div
-                  role="note"
-                  className="max-w-xl rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-xs leading-relaxed text-amber-100"
-                >
-                  <strong className="font-mono text-[10px] tracking-[0.14em] text-amber-300 uppercase">
-                    Static Showcase Mode ·{" "}
-                  </strong>
-                  No backend API URL (<span className="font-mono">VITE_API_BASE_URL</span>) is
-                  connected to this static deployment. Browse verified Protocol v1 results in{" "}
-                  <strong>Benchmarks</strong> and limits in <strong>About / Limits</strong>, or run
-                  the FastAPI/ONNX backend locally/on Docker to screen video clips.
-                </div>
-              )}
-
-              <section
-                aria-label="Authentication"
-                className="max-w-md rounded-xl border border-white/[0.08] bg-[#18181b] p-6"
-              >
-                <div
-                  className="mb-5 flex gap-1.5 rounded-lg border border-white/[0.06] bg-[#141416] p-1"
+                  className="cz-inset mb-5 flex gap-1.5 rounded-xl p-1"
                   role="tablist"
                   aria-label="Authentication mode"
                 >
@@ -879,10 +962,10 @@ export default function App() {
                       setAuthError(null);
                     }}
                     onKeyDown={handleAuthTabKeyDown}
-                    className={`min-h-9 flex-1 rounded-md text-xs font-medium transition-colors ${
+                    className={`min-h-9 flex-1 rounded-lg font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors ${
                       authMode === "login"
-                        ? "bg-[#b8a9f5] text-[#141416]"
-                        : "text-zinc-400 hover:text-zinc-200"
+                        ? "bg-[var(--fg)] text-[var(--bg)]"
+                        : "text-[var(--dim)] hover:text-[var(--fg)]"
                     }`}
                   >
                     Sign in
@@ -900,13 +983,13 @@ export default function App() {
                       setAuthError(null);
                     }}
                     onKeyDown={handleAuthTabKeyDown}
-                    className={`min-h-9 flex-1 rounded-md text-xs font-medium transition-colors ${
+                    className={`min-h-9 flex-1 rounded-lg font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors ${
                       authMode === "register"
-                        ? "bg-[#b8a9f5] text-[#141416]"
-                        : "text-zinc-400 hover:text-zinc-200"
+                        ? "bg-[var(--fg)] text-[var(--bg)]"
+                        : "text-[var(--dim)] hover:text-[var(--fg)]"
                     }`}
                   >
-                    Create account
+                    Create
                   </button>
                 </div>
 
@@ -917,7 +1000,7 @@ export default function App() {
                 >
                   <form onSubmit={handleAuthSubmit} className="space-y-4">
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor={emailId} className="text-xs font-medium text-zinc-200">
+                      <label htmlFor={emailId} className="font-mono text-[10px] font-semibold tracking-[0.12em] text-[var(--dim)] uppercase">
                         Email address
                       </label>
                       <input
@@ -932,17 +1015,16 @@ export default function App() {
                         aria-invalid={authError ? true : undefined}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="min-h-11 rounded-lg border border-white/[0.1] bg-[#121214] px-3 text-sm text-zinc-100 placeholder:text-zinc-600"
+                        className="cz-inset min-h-11 rounded-xl px-3.5 text-sm text-[var(--fg)] placeholder:text-[var(--dim)]"
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor={pwdId} className="text-xs font-medium text-zinc-200">
+                      <label htmlFor={pwdId} className="font-mono text-[10px] font-semibold tracking-[0.12em] text-[var(--dim)] uppercase">
                         Password
                       </label>
-                      <span id={pwdHintId} className="text-[11px] leading-relaxed text-zinc-400">
-                        Minimum 8 characters. Short-lived session JWT is stored in sessionStorage
-                        only.
+                      <span id={pwdHintId} className="text-[11px] leading-relaxed text-[var(--dim)]">
+                        Minimum 8 characters. Session JWT lives in sessionStorage only.
                       </span>
                       <div className="flex gap-2">
                         <input
@@ -956,14 +1038,14 @@ export default function App() {
                           aria-invalid={authError ? true : undefined}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          className="min-h-11 flex-1 rounded-lg border border-white/[0.1] bg-[#121214] px-3 text-sm text-zinc-100"
+                          className="cz-inset min-h-11 flex-1 rounded-xl px-3.5 text-sm text-[var(--fg)]"
                         />
                         <button
                           type="button"
                           aria-pressed={showPassword}
                           aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword((v) => !v)}
-                          className="min-h-11 rounded-lg border border-white/[0.1] bg-[#141416] px-3 font-mono text-[11px] text-zinc-300 hover:bg-[#202025]"
+                          className="cz-pill min-h-11 px-3 font-mono text-[10px] font-semibold text-[var(--fg-soft)] uppercase"
                         >
                           {showPassword ? "Hide" : "Show"}
                         </button>
@@ -971,10 +1053,7 @@ export default function App() {
                     </div>
 
                     {authError && (
-                      <p
-                        role="alert"
-                        className="rounded-lg border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-xs text-rose-200"
-                      >
+                      <p role="alert" className="badge-err rounded-xl px-3 py-2 text-xs">
                         {authError}
                       </p>
                     )}
@@ -982,7 +1061,7 @@ export default function App() {
                     <button
                       type="submit"
                       disabled={authBusy}
-                      className="min-h-11 w-full rounded-lg bg-[#b8a9f5] px-4 text-sm font-semibold text-[#141416] hover:bg-[#c8bbf8] disabled:opacity-60"
+                      className="min-h-11 w-full rounded-full bg-[var(--acc)] px-5 font-mono text-xs font-bold tracking-[0.1em] text-[var(--acc-fg)] uppercase transition-opacity hover:opacity-90 disabled:opacity-60"
                     >
                       {authBusy
                         ? "Submitting..."
@@ -997,43 +1076,49 @@ export default function App() {
           ) : (
             <div className="space-y-6">
               <header className="flex flex-wrap items-end justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="font-mono text-[10px] tracking-[0.18em] text-[#b8a9f5] uppercase">
-                    Analyze Workspace · Statistical Screening Only
+                <div>
+                  <p className="font-mono text-[10px] font-semibold tracking-[0.22em] text-[var(--acc)] uppercase">
+                    Chapter 01 · Active Session ({user.email})
                   </p>
-                  <h2 className="font-display text-3xl text-zinc-100">Video Triage &amp; Review</h2>
+                  <h2 className="leading-[0.95] text-[var(--fg)]">
+                    <span className="font-display text-[clamp(2rem,5vw,3.6rem)] uppercase">
+                      MEDIA
+                    </span>{" "}
+                    <span className="font-serif-editorial italic text-[clamp(2.2rem,5.4vw,4rem)] text-[var(--acc)]">
+                      triage &amp; review.
+                    </span>
+                  </h2>
                 </div>
-                <span className="rounded-md border border-white/[0.08] bg-[#18181b] px-3 py-1.5 font-mono text-[11px] text-zinc-400">
-                  Statistical evidence, never forensic proof
+                <span className="cz-pill px-3.5 py-1.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-[var(--dim)] uppercase">
+                  Statistical evidence, never proof
                 </span>
               </header>
 
               <div className="grid gap-6 lg:grid-cols-12">
                 <div className="space-y-6 lg:col-span-5">
-                  <section
-                    aria-labelledby="upload-heading"
-                    className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5"
-                  >
-                    <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
+                  <section aria-labelledby="upload-heading" className="cz-card rounded-2xl p-5">
+                    <p className="font-mono text-[10px] font-semibold tracking-[0.16em] text-[var(--acc)] uppercase">
                       New Submission
                     </p>
-                    <h3 id="upload-heading" className="font-display mt-0.5 text-xl text-zinc-100">
-                      Upload Video for Screening
+                    <h3 id="upload-heading" className="font-serif-editorial italic mt-0.5 text-2xl text-[var(--fg)]">
+                      Upload Video or Still Image
                     </h3>
-                    <p id={fileHintId} className="mt-1 text-xs text-zinc-400">
-                      MP4, MOV, or WebM · max 60s · max 1080p · max 60 fps · raw uploads auto-expire
-                      in 24h.
+                    <p id={fileHintId} className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+                      <strong className="text-[var(--fg-soft)]">Video:</strong> MP4, MOV, WebM (max
+                      60s, 1080p, 60fps).{" "}
+                      <strong className="text-[var(--fg-soft)]">Image:</strong> JPG, PNG, WebP. Max
+                      100 MB · auto-expires in 24h.
                     </p>
 
                     <form onSubmit={handleUploadSubmit} className="mt-4 space-y-4">
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor={fileId} className="text-xs font-medium text-zinc-200">
-                          Video file
+                        <label htmlFor={fileId} className="font-mono text-[10px] font-semibold tracking-[0.12em] text-[var(--dim)] uppercase">
+                          Media file
                         </label>
                         <input
                           ref={fileInputRef}
                           id={fileId}
-                          name="video"
+                          name="media"
                           type="file"
                           accept=".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp,video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"
                           aria-describedby={fileHintId}
@@ -1041,13 +1126,13 @@ export default function App() {
                             setSelectedFile(e.target.files?.[0] ?? null);
                             setUploadError(null);
                           }}
-                          className="min-h-11 rounded-lg border border-white/[0.1] bg-[#121214] p-2 text-xs text-zinc-200 file:mr-3 file:rounded-md file:border file:border-white/[0.08] file:bg-[#1f1f24] file:px-3 file:py-1.5 file:text-xs file:text-zinc-100"
+                          className="cz-inset min-h-11 rounded-xl p-2 text-xs text-[var(--fg-soft)] file:mr-3 file:rounded-full file:border file:border-[var(--bd)] file:bg-[var(--card-elev)] file:px-3 file:py-1.5 file:font-mono file:text-[10px] file:text-[var(--fg)] file:uppercase"
                         />
                         {selectedFile && (
-                          <p className="text-xs text-zinc-300">
+                          <p className="text-xs text-[var(--fg-soft)]">
                             Selected:{" "}
-                            <span className="font-mono text-zinc-100">{selectedFile.name}</span> (
-                            {formatFileSize(selectedFile.size)})
+                            <span className="font-mono text-[var(--fg)]">{selectedFile.name}</span>{" "}
+                            ({formatFileSize(selectedFile.size)})
                           </p>
                         )}
                       </div>
@@ -1059,15 +1144,14 @@ export default function App() {
                           type="checkbox"
                           checked={consent}
                           onChange={(e) => setConsent(e.target.checked)}
-                          className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#b8a9f5]"
+                          className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--acc)]"
                         />
                         <label
                           htmlFor={consentId}
-                          className="cursor-pointer text-xs leading-relaxed text-zinc-300"
+                          className="cursor-pointer text-xs leading-relaxed text-[var(--fg-soft)]"
                         >
-                          I confirm I am authorized to upload this video for statistical deepfake
-                          screening, and I understand the raw upload expires automatically within 24
-                          hours.
+                          I confirm I am authorized to upload this media for statistical deepfake
+                          screening, and understand the raw upload expires automatically in 24h.
                         </label>
                       </div>
 
@@ -1075,12 +1159,12 @@ export default function App() {
                         <div className="space-y-1.5">
                           <label
                             htmlFor={progressId}
-                            className="flex justify-between font-mono text-[11px] tabular-nums text-zinc-300"
+                            className="flex justify-between font-mono text-[11px] tabular-nums text-[var(--fg-soft)]"
                           >
                             <span>
                               {uploadPhase === "uploading"
                                 ? "Uploading to private storage..."
-                                : "Queueing worker..."}
+                                : "Running inference..."}
                             </span>
                             <span>{uploadProgress}%</span>
                           </label>
@@ -1095,10 +1179,7 @@ export default function App() {
                       )}
 
                       {uploadError && (
-                        <p
-                          role="alert"
-                          className="rounded-lg border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-xs text-rose-200"
-                        >
+                        <p role="alert" className="badge-err rounded-xl px-3 py-2 text-xs">
                           {uploadError}
                         </p>
                       )}
@@ -1106,59 +1187,62 @@ export default function App() {
                       <button
                         type="submit"
                         disabled={uploadPhase !== "idle"}
-                        className="min-h-11 w-full rounded-lg bg-[#b8a9f5] px-4 text-sm font-semibold text-[#141416] hover:bg-[#c8bbf8] disabled:opacity-60"
+                        className="min-h-11 w-full rounded-full bg-[var(--acc)] px-5 font-mono text-xs font-bold tracking-[0.1em] text-[var(--acc-fg)] uppercase transition-opacity hover:opacity-90 disabled:opacity-60"
                       >
-                        {uploadPhase === "idle" ? "Upload & Analyze" : "Uploading..."}
+                        {uploadPhase === "idle" ? "Upload & Screen" : "Processing..."}
                       </button>
                     </form>
                   </section>
 
-                  <section
-                    aria-labelledby="jobs-heading"
-                    className="rounded-xl border border-white/[0.08] bg-[#18181b] p-5"
-                  >
+                  <section aria-labelledby="jobs-heading" className="cz-card rounded-2xl p-5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-mono text-[10px] tracking-[0.16em] text-zinc-500 uppercase">
+                        <p className="font-mono text-[10px] tracking-[0.16em] text-[var(--dim)] uppercase">
                           History
                         </p>
-                        <h3 id="jobs-heading" className="font-display mt-0.5 text-xl text-zinc-100">
+                        <h3 id="jobs-heading" className="font-serif-editorial italic mt-0.5 text-2xl text-[var(--fg)]">
                           Your Jobs
                         </h3>
                       </div>
-                      <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--dim)]">
                         {jobs.length} total
                       </span>
                     </div>
 
                     {jobs.length === 0 ? (
-                      <p className="mt-3 text-sm text-zinc-400">No screening jobs yet.</p>
+                      <p className="mt-3 text-sm text-[var(--dim)]">No screening jobs yet.</p>
                     ) : (
                       <ul className="mt-3 space-y-2" aria-label="Submitted screening jobs">
                         {jobs.map((job) => {
                           const isSelected = activeJob?.id === job.id;
+                          const isImg = isImagePath(job.storage_key);
                           return (
                             <li key={job.id}>
                               <button
                                 type="button"
                                 aria-current={isSelected ? "true" : undefined}
                                 onClick={() => setActiveJob(job)}
-                                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
                                   isSelected
-                                    ? "border-[#a78bfa]/40 bg-[#a78bfa]/12 text-zinc-50"
-                                    : "border-white/[0.06] bg-[#141416] text-zinc-300 hover:border-white/[0.14]"
+                                    ? "border-[var(--acc)] bg-[color-mix(in_srgb,var(--acc)_12%,transparent)] text-[var(--fg)]"
+                                    : "border-[var(--bd-subtle)] bg-[var(--inset)] text-[var(--fg-soft)] hover:border-[var(--bd-strong)]"
                                 }`}
                               >
                                 <div className="min-w-0">
-                                  <span className="block truncate font-mono text-zinc-100">
-                                    {job.id.slice(0, 8)}…
-                                  </span>
-                                  <span className="block font-mono text-[10px] tabular-nums text-zinc-500">
+                                  <div className="flex items-center gap-2">
+                                    <span className="badge-neutral rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase">
+                                      {isImg ? "IMG" : "VID"}
+                                    </span>
+                                    <span className="truncate font-mono text-[var(--fg)]">
+                                      {job.id.slice(0, 8)}…
+                                    </span>
+                                  </div>
+                                  <span className="mt-0.5 block font-mono text-[10px] tabular-nums text-[var(--dim)]">
                                     {new Date(job.created_at).toLocaleString()}
                                   </span>
                                 </div>
                                 <span
-                                  className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10px] capitalize ${jobStatusBadgeClass(job.status)}`}
+                                  className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] capitalize ${jobStatusBadgeClass(job.status)}`}
                                 >
                                   {job.status.replace("_", " ")}
                                 </span>
@@ -1173,61 +1257,53 @@ export default function App() {
 
                 <div className="lg:col-span-7">
                   {!activeJob ? (
-                    <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#18181b]/50 p-10 text-center text-sm text-zinc-400">
-                      Upload a video or select a job to inspect screening scores and segment risk.
+                    <div className="cz-card flex min-h-64 items-center justify-center rounded-2xl border-dashed p-10 text-center text-sm text-[var(--dim)]">
+                      Upload a video or still image, or select a job, to inspect screening scores.
                     </div>
                   ) : (
                     <section
                       aria-labelledby="result-heading"
-                      className="space-y-5 rounded-xl border border-white/[0.08] bg-[#18181b] p-6"
+                      className="cz-card space-y-5 rounded-2xl p-6"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
-                            Screening Report
+                          <p className="font-mono text-[10px] font-semibold tracking-[0.16em] text-[var(--acc)] uppercase">
+                            {activeIsImage ? "Still-Image Report" : "Video Report"} ·{" "}
+                            {activeJob.model_version}
                           </p>
-                          <h3 id="result-heading" className="font-display mt-0.5 text-2xl text-zinc-100">
+                          <h3 id="result-heading" className="font-serif-editorial italic mt-0.5 text-3xl text-[var(--fg)]">
                             Analysis Result
                           </h3>
-                          <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                          <p className="mt-0.5 font-mono text-[11px] text-[var(--dim)]">
                             Job {activeJob.id} · Status:{" "}
-                            <span className="text-zinc-200">{activeJob.status}</span>
+                            <span className="text-[var(--fg)]">{activeJob.status}</span>
                           </p>
                         </div>
                         <button
                           type="button"
                           disabled={deleteBusy}
                           onClick={() => openDeleteConfirm(activeJob.id)}
-                          className="min-h-10 rounded-lg border border-rose-400/30 bg-rose-400/[0.06] px-3 text-xs font-medium text-rose-200 hover:bg-rose-400/15 disabled:opacity-60"
+                          className="badge-err min-h-10 rounded-full px-4 font-mono text-[10px] font-semibold uppercase disabled:opacity-60"
                         >
-                          Delete Upload &amp; Result
+                          Delete Upload
                         </button>
                       </div>
 
                       {actionError && (
-                        <div
-                          role="alert"
-                          className="rounded-lg border border-rose-400/25 bg-rose-400/10 p-3 text-xs text-rose-200"
-                        >
+                        <div role="alert" className="badge-err rounded-xl p-3 text-xs">
                           {actionError}
                         </div>
                       )}
 
                       {(activeJob.status === "queued" || activeJob.status === "processing") && (
-                        <div
-                          role="status"
-                          className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-sm text-amber-200"
-                        >
-                          Job is <span className="font-semibold">{activeJob.status}</span> in worker
-                          queue. Checking every 2s…
+                        <div role="status" className="badge-warn rounded-xl p-4 text-sm">
+                          Job is <span className="font-semibold">{activeJob.status}</span>. Checking
+                          every 2s…
                         </div>
                       )}
 
                       {activeJob.status === "failed" && (
-                        <div
-                          role="alert"
-                          className="rounded-xl border border-rose-400/25 bg-rose-400/10 p-4 text-sm text-rose-200"
-                        >
+                        <div role="alert" className="badge-err rounded-xl p-4 text-sm">
                           <p className="font-semibold">Validation or Processing Failed</p>
                           <p className="mt-1 text-xs">{activeJob.error || "Unknown error."}</p>
                         </div>
@@ -1235,20 +1311,20 @@ export default function App() {
 
                       {activeJob.result_json && verdictInfo && (
                         <>
-                          <div className={`rounded-xl border p-4 ${verdictInfo.badgeClass}`}>
+                          <div className={`${verdictInfo.badgeClass} rounded-xl p-4`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2.5">
                                 <span
-                                  className={`rounded border px-2 py-0.5 font-mono text-[10px] tracking-wider uppercase ${verdictInfo.pillClass}`}
+                                  className={`${verdictInfo.pillClass} rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider uppercase`}
                                 >
                                   Verdict
                                 </span>
-                                <span className="font-display text-xl text-zinc-100">
+                                <span className="font-serif-editorial italic text-2xl text-[var(--fg)]">
                                   {verdictInfo.label}
                                 </span>
                               </div>
                               {activeJob.result_json.probability !== null && (
-                                <span className="font-mono text-xl font-semibold tabular-nums text-zinc-100">
+                                <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--fg)]">
                                   {formatPercent(activeJob.result_json.probability)}
                                 </span>
                               )}
@@ -1258,39 +1334,104 @@ export default function App() {
                             </p>
                           </div>
 
-                          {activeJob.result_json.status === "ok" && (
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <div className="rounded-xl border border-white/[0.06] bg-[#141416] p-3.5">
-                                <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
-                                  Appearance Stream (ViT)
+                          {activeJob.result_json.status === "ok" && activeIsImage && (
+                            <div className="grid gap-3 sm:grid-cols-3">
+                              <div className="cz-inset rounded-xl p-3.5">
+                                <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                  Crop Mode
                                 </p>
-                                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-zinc-100">
-                                  {formatPercent(activeJob.result_json.stream_scores?.appearance)}
+                                <p className="mt-1 font-mono text-sm font-semibold text-[var(--fg)]">
+                                  {activeMeta.crop_mode === "face"
+                                    ? "YuNet Face Crop"
+                                    : activeMeta.crop_mode === "full_image"
+                                      ? "Full-Image Fallback"
+                                      : "Standard"}
                                 </p>
                               </div>
-                              <div className="rounded-xl border border-white/[0.06] bg-[#141416] p-3.5">
-                                <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
-                                  Residual Motion Stream
+                              <div className="cz-inset rounded-xl p-3.5">
+                                <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                  Decision Thr
                                 </p>
-                                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-zinc-100">
-                                  {formatPercent(activeJob.result_json.stream_scores?.motion)}
+                                <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--fg)]">
+                                  {typeof activeMeta.threshold === "number"
+                                    ? activeMeta.threshold.toFixed(2)
+                                    : "0.52"}
+                                </p>
+                              </div>
+                              <div className="cz-inset rounded-xl p-3.5">
+                                <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                  Dimensions
+                                </p>
+                                <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--fg)]">
+                                  {typeof activeMeta.width === "number" &&
+                                  typeof activeMeta.height === "number"
+                                    ? `${activeMeta.width}×${activeMeta.height}`
+                                    : "—"}
                                 </p>
                               </div>
                             </div>
                           )}
 
+                          {activeJob.result_json.status === "ok" &&
+                            !activeIsImage &&
+                            (isSingleStreamVideo ? (
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="cz-inset rounded-xl p-3.5">
+                                  <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                    EfficientNet-B0 Frame-Avg
+                                  </p>
+                                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--fg)]">
+                                    {formatPercent(
+                                      activeJob.result_json.stream_scores?.appearance ??
+                                        activeJob.result_json.probability,
+                                    )}
+                                  </p>
+                                </div>
+                                <div className="cz-inset rounded-xl p-3.5">
+                                  <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                    Face-Tracked Clips
+                                  </p>
+                                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--fg)]">
+                                    {typeof activeMeta.face_detected_clips === "number" &&
+                                    typeof activeMeta.total_clips === "number"
+                                      ? `${activeMeta.face_detected_clips} / ${activeMeta.total_clips}`
+                                      : `${activeJob.result_json.segments.length}`}
+                                  </p>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="cz-inset rounded-xl p-3.5">
+                                  <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                    Appearance Stream (ViT)
+                                  </p>
+                                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--fg)]">
+                                    {formatPercent(activeJob.result_json.stream_scores?.appearance)}
+                                  </p>
+                                </div>
+                                <div className="cz-inset rounded-xl p-3.5">
+                                  <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                                    Residual Motion Stream
+                                  </p>
+                                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--fg)]">
+                                    {formatPercent(activeJob.result_json.stream_scores?.motion)}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+
                           {activeJob.result_json.metadata?.c2pa && (
-                            <div className="rounded-xl border border-white/[0.06] bg-[#141416] p-3.5">
+                            <div className="cz-inset rounded-xl p-3.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="font-mono text-[10px] tracking-wider text-zinc-400 uppercase">
+                                <p className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
                                   Content Credentials (C2PA)
                                 </p>
                                 <span
-                                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
+                                  className={`${
                                     activeJob.result_json.metadata.c2pa.status === "present"
-                                      ? "border-[#b8a9f5]/40 bg-[#b8a9f5]/10 text-[#d8cffb]"
-                                      : "border-white/[0.1] bg-white/[0.03] text-zinc-300"
-                                  }`}
+                                      ? "badge-acc"
+                                      : "badge-neutral"
+                                  } rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase`}
                                 >
                                   {activeJob.result_json.metadata.c2pa.status === "present"
                                     ? `Present${
@@ -1305,76 +1446,78 @@ export default function App() {
                                         : "Read Error"}
                                 </span>
                               </div>
-                              {activeJob.result_json.metadata.c2pa.status === "present" && (
-                                <dl className="mt-2 grid gap-1.5 font-mono text-[11px] text-zinc-300 sm:grid-cols-2">
-                                  {activeJob.result_json.metadata.c2pa.issuer && (
-                                    <div>
-                                      <dt className="text-zinc-500">Issuer</dt>
-                                      <dd className="truncate">{activeJob.result_json.metadata.c2pa.issuer}</dd>
-                                    </div>
-                                  )}
-                                  {activeJob.result_json.metadata.c2pa.claim_generator && (
-                                    <div>
-                                      <dt className="text-zinc-500">Claim Generator</dt>
-                                      <dd className="truncate">{activeJob.result_json.metadata.c2pa.claim_generator}</dd>
-                                    </div>
-                                  )}
-                                </dl>
-                              )}
-                              <p className="mt-2 text-xs text-zinc-400">
+                              <p className="mt-2 text-xs text-[var(--dim)]">
                                 {activeJob.result_json.metadata.c2pa.note}
                               </p>
                             </div>
                           )}
 
-                          {videoUrl ? (
-                            <div className="space-y-2">
-                              <p className="font-mono text-[10px] tracking-[0.16em] text-zinc-400 uppercase">
-                                Private Video Playback
-                              </p>
-                              <video
-                                ref={videoRef}
-                                src={videoUrl}
-                                controls
-                                preload="metadata"
-                                aria-label="Private uploaded video playback for segment inspection"
-                                onLoadedMetadata={handleVideoLoadedMetadata}
-                                onDurationChange={handleVideoDurationChange}
-                                onTimeUpdate={handleVideoTimeUpdate}
-                                onPlay={() => setHasVideoPosition(true)}
-                                onSeeked={handleVideoTimeUpdate}
-                                onError={() =>
-                                  setVideoError("Unable to load video playback stream.")
-                                }
-                                className="max-h-80 w-full rounded-xl border border-white/[0.08] bg-black"
-                              />
-                            </div>
+                          {mediaUrl ? (
+                            activeIsImage ? (
+                              <div className="space-y-2">
+                                <p className="font-mono text-[10px] tracking-[0.16em] text-[var(--dim)] uppercase">
+                                  Private Image Preview
+                                </p>
+                                <div className="cz-inset flex max-h-96 items-center justify-center overflow-hidden rounded-xl p-2">
+                                  <img
+                                    src={mediaUrl}
+                                    alt="Uploaded image preview"
+                                    className="max-h-88 w-auto rounded-lg object-contain"
+                                    onError={() =>
+                                      setMediaError("Unable to load uploaded image preview.")
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                <p className="font-mono text-[10px] tracking-[0.16em] text-[var(--dim)] uppercase">
+                                  Private Video Playback
+                                </p>
+                                <video
+                                  ref={videoRef}
+                                  src={mediaUrl}
+                                  controls
+                                  preload="metadata"
+                                  aria-label="Private uploaded video playback for segment inspection"
+                                  onLoadedMetadata={handleVideoLoadedMetadata}
+                                  onDurationChange={handleVideoDurationChange}
+                                  onTimeUpdate={handleVideoTimeUpdate}
+                                  onPlay={() => setHasVideoPosition(true)}
+                                  onSeeked={handleVideoTimeUpdate}
+                                  onError={() =>
+                                    setMediaError("Unable to load video playback stream.")
+                                  }
+                                  className="max-h-80 w-full rounded-xl border border-[var(--bd)] bg-black"
+                                />
+                              </div>
+                            )
                           ) : (
-                            videoError && (
-                              <p className="rounded-xl border border-white/[0.08] bg-[#141416] px-3 py-2 text-xs text-zinc-400">
-                                {videoError}
+                            mediaError && (
+                              <p className="cz-inset rounded-xl px-3 py-2 text-xs text-[var(--dim)]">
+                                {mediaError}
                               </p>
                             )
                           )}
 
-                          {activeJob.result_json.segments.length > 0 && (
+                          {!activeIsImage && activeJob.result_json.segments.length > 0 && (
                             <SegmentTimeline
                               segments={activeJob.result_json.segments}
                               currentTime={currentVideoTime}
                               hasVideoPosition={hasVideoPosition}
                               videoDuration={videoDuration}
-                              canSeek={Boolean(videoUrl)}
+                              canSeek={Boolean(mediaUrl)}
                               onSeek={handleSeekSegment}
                             />
                           )}
 
-                          <div className="space-y-3 border-t border-white/[0.08] pt-4">
+                          <div className="space-y-3 border-t border-[var(--bd-subtle)] pt-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <p className="font-mono text-[10px] tracking-[0.16em] text-[#b8a9f5] uppercase">
+                                <p className="font-mono text-[10px] font-semibold tracking-[0.16em] text-[var(--acc)] uppercase">
                                   Explainer Output
                                 </p>
-                                <h4 className="font-display text-lg text-zinc-100">
+                                <h4 className="font-serif-editorial italic text-xl text-[var(--fg)]">
                                   Grounded Plain-Language Summary
                                 </h4>
                               </div>
@@ -1382,50 +1525,43 @@ export default function App() {
                                 type="button"
                                 disabled={explainBusy}
                                 onClick={handleGenerateExplanation}
-                                className="min-h-10 rounded-lg border border-white/[0.1] bg-[#141416] px-3 font-mono text-xs text-zinc-200 hover:border-white/[0.18] hover:bg-[#202025] disabled:opacity-60"
+                                className="cz-pill min-h-9 px-3.5 font-mono text-[10px] font-semibold text-[var(--fg)] uppercase disabled:opacity-60"
                               >
-                                {explainBusy ? "Summarizing..." : "Refresh Summary"}
+                                {explainBusy ? "Summarizing..." : "Refresh"}
                               </button>
                             </div>
 
                             {explainBusy && !activeJob.explanation_json && (
-                              <p
-                                aria-busy="true"
-                                className="rounded-xl border border-white/[0.08] bg-[#141416] p-4 text-xs text-zinc-300"
-                              >
+                              <p aria-busy="true" className="cz-inset rounded-xl p-4 text-xs text-[var(--dim)]">
                                 Generating grounded statistical summary…
                               </p>
                             )}
 
                             {explainError && (
-                              <p
-                                role="alert"
-                                className="rounded-xl border border-rose-400/25 bg-rose-400/10 p-3 text-xs text-rose-200"
-                              >
+                              <p role="alert" className="badge-err rounded-xl p-3 text-xs">
                                 {explainError}
                               </p>
                             )}
 
                             {activeJob.explanation_json && (
-                              <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#141416] p-4 text-xs leading-relaxed text-zinc-200">
+                              <div className="cz-inset space-y-2.5 rounded-xl p-4 text-xs leading-relaxed text-[var(--fg-soft)]">
                                 <p>{activeJob.explanation_json.summary}</p>
                                 {activeJob.explanation_json.confidence_note && (
-                                  <p className="text-zinc-300">
+                                  <p className="text-[var(--dim)]">
                                     {activeJob.explanation_json.confidence_note}
                                   </p>
                                 )}
                                 {activeJob.explanation_json.cited_segments.length > 0 && (
                                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                    <span className="font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
+                                    <span className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
                                       Cited clips:
                                     </span>
                                     {activeJob.explanation_json.cited_segments.map((cited, idx) => (
                                       <button
                                         key={`cited-${cited.start_sec}-${cited.end_sec}-${idx}`}
                                         type="button"
-                                        aria-label={`Seek to cited clip ${cited.start_sec.toFixed(2)} to ${cited.end_sec.toFixed(2)} seconds, score ${(cited.score * 100).toFixed(1)}%`}
                                         onClick={() => seekToTimestamp(cited.start_sec, cited.score)}
-                                        className="min-h-10 rounded border border-white/[0.1] bg-[#18181b] px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-zinc-200 hover:border-[#b8a9f5]/50"
+                                        className="cz-pill min-h-9 px-3 font-mono text-[10px] tabular-nums text-[var(--fg)]"
                                       >
                                         {cited.start_sec.toFixed(2)}s–{cited.end_sec.toFixed(2)}s (
                                         {(cited.score * 100).toFixed(1)}%)
@@ -1433,7 +1569,7 @@ export default function App() {
                                     ))}
                                   </div>
                                 )}
-                                <p className="border-t border-white/[0.06] pt-2 text-zinc-400">
+                                <p className="border-t border-[var(--bd-subtle)] pt-2 text-[var(--dim)]">
                                   {activeJob.explanation_json.disclaimer}
                                 </p>
                               </div>
@@ -1452,22 +1588,25 @@ export default function App() {
         <ChapterBridge
           currentEyebrow="01"
           currentTitle="Analyze"
-          currentTagline="Direct private uploads, C2PA inspection, YuNet + EfficientNet-B0 FP32 ONNX screening, and instant deletion."
+          currentTagline="Direct private uploads for video and still images, C2PA metadata inspection, locked FP32 ONNX models, and instant deletion."
           nextEyebrow="02"
           nextTitle="Benchmarks"
-          nextDescription="What happened when the model left FaceForensics++ and faced untouched Celeb-DF v2 for the first and only time."
-          nextStatValue="0.9896 → 0.7539"
-          nextStatLabel="ROC-AUC shift (Δ −0.2357)"
+          nextDescription="What happened when both video and still-image models met unseen synthesis generators."
+          nextStatValue="−0.2357 / −0.1706"
+          nextStatLabel="Video Celeb-DF v2 & image VQDM+Wukong AUC drops"
           nextTargetId="section-benchmarks"
-          previewChips={["44.9% FPR @ 0.64", "Per-manipulation bars", "ONNX FP32 vs INT8"]}
+          previewChips={["44.9% real FPR", "49.1% unseen recall", "ONNX parity locked"]}
           onJump={scrollToSection}
         />
 
+        <WaveDivider />
+
+        {/* Chapter 02: Benchmarks */}
         <section
           id="section-benchmarks"
           tabIndex={-1}
           aria-label="02 Benchmarks and diagnostics"
-          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-8 sm:py-24"
+          className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16 sm:px-8 sm:py-24"
         >
           <BenchmarksView />
         </section>
@@ -1475,59 +1614,79 @@ export default function App() {
         <ChapterBridge
           currentEyebrow="02"
           currentTitle="Benchmarks"
-          currentTagline="Simple EfficientNet-B0 beat the dual-stream transformer ablation, yet still failed on unseen generators."
+          currentTagline="Simple EfficientNet-B0 outperformed dual-stream VTT, yet still collapsed across unseen generators."
           nextEyebrow="03"
-          nextTitle="About / Limits"
-          nextDescription="Where this system must never be trusted, why Celeb-DF v2 stays sealed, and how user uploads expire automatically."
+          nextTitle="Limits"
+          nextDescription="Where VeritasScan must never be trusted, why Celeb-DF v2 stays sealed, and how every deployed artifact is locked."
           nextStatValue="0.968"
-          nextStatLabel="Single real night-time webcam clip (FP)"
+          nextStatLabel="Single real low-light webcam clip (FP)"
           nextTargetId="section-about"
-          previewChips={["Non-proof notice", "Academic license", "24h auto-delete"]}
+          previewChips={["Non-proof notice", "SHA-256 colophon", "24h auto-delete"]}
           onJump={scrollToSection}
         />
 
+        <WaveDivider />
+
+        {/* Chapter 03: About / Limits & Colophon */}
         <section
           id="section-about"
           tabIndex={-1}
-          aria-label="03 About and screening limits"
-          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 pb-24 sm:px-8 sm:py-24"
+          aria-label="03 About, limits, and colophon"
+          className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16 pb-24 sm:px-8 sm:py-24"
         >
           <AboutLimitsView />
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-8">
-            <p className="text-xs text-zinc-500">
-              VeritasScan · Statistical screening signals, never forensic proof.
+          <footer className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--bd)] pt-8">
+            <p className="font-mono text-[10px] tracking-[0.12em] text-[var(--dim)] uppercase">
+              VeritasScan &middot; Statistical screening signals, never forensic proof.
             </p>
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              className="inline-flex min-h-10 items-center rounded-full border border-white/[0.12] bg-white/[0.04] px-5 font-mono text-xs text-zinc-200 transition-colors hover:border-white/[0.25] hover:text-white"
+              className="cz-pill min-h-10 px-5 font-mono text-[10px] font-semibold tracking-[0.12em] text-[var(--fg)] uppercase"
             >
-              &uarr; Back to top
+              Return to surface &uarr;
             </button>
-          </div>
+          </footer>
         </section>
       </main>
+
+      {/* Mobile floating quick-jump pill (matching reference #jump) */}
+      <button
+        type="button"
+        onClick={() =>
+          scrollProgress > 0.72
+            ? window.scrollTo({ top: 0, behavior: "smooth" })
+            : scrollToSection(activeTab === "analyze" ? "section-benchmarks" : "section-about")
+        }
+        className="cz-pill fixed right-4 bottom-4 z-40 inline-flex h-10 items-center gap-1.5 px-4 font-mono text-[10px] font-semibold tracking-[0.1em] text-[var(--fg)] uppercase md:hidden"
+      >
+        {scrollProgress > 0.72
+          ? "Top ↑"
+          : activeTab === "analyze"
+            ? "Benchmarks ↓"
+            : "Limits ↓"}
+      </button>
 
       <dialog
         ref={deleteDialogRef}
         aria-labelledby="delete-dialog-title"
         aria-describedby="delete-dialog-desc"
         onClose={() => setPendingDeleteId(null)}
-        className="m-auto max-w-md rounded-xl border border-white/[0.12] bg-[#18181b] p-6 text-zinc-100 backdrop:bg-black/75"
+        className="cz-card m-auto max-w-md rounded-2xl p-6 text-[var(--fg)] backdrop:bg-black/75"
       >
-        <h2 id="delete-dialog-title" className="font-display text-xl text-zinc-100">
+        <h2 id="delete-dialog-title" className="font-serif-editorial italic text-2xl text-[var(--fg)]">
           Delete upload and analysis?
         </h2>
-        <p id="delete-dialog-desc" className="mt-2 text-sm text-zinc-300">
-          This permanently deletes the raw video from storage, any derived artifacts, and the job
-          result record.
+        <p id="delete-dialog-desc" className="mt-2 text-sm text-[var(--dim)]">
+          This permanently deletes the raw media upload from storage, any derived artifacts, and the
+          job result record.
         </p>
         <div className="mt-5 flex justify-end gap-3">
           <button
             type="button"
             disabled={deleteBusy}
             onClick={() => deleteDialogRef.current?.close()}
-            className="min-h-10 rounded-lg border border-white/[0.1] px-4 text-xs font-medium text-zinc-200 hover:bg-white/[0.05] disabled:opacity-60"
+            className="cz-pill min-h-10 px-4 font-mono text-[10px] font-semibold text-[var(--fg)] uppercase disabled:opacity-60"
           >
             Cancel
           </button>
@@ -1535,9 +1694,9 @@ export default function App() {
             type="button"
             disabled={deleteBusy}
             onClick={confirmDelete}
-            className="min-h-10 rounded-lg bg-rose-500 px-4 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-60"
+            className="min-h-10 rounded-full bg-rose-600 px-5 font-mono text-[10px] font-bold text-white uppercase hover:bg-rose-500 disabled:opacity-60"
           >
-            {deleteBusy ? "Deleting..." : "Delete Permanently"}
+            {deleteBusy ? "Deleting..." : "Delete"}
           </button>
         </div>
       </dialog>

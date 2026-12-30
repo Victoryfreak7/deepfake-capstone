@@ -26,7 +26,11 @@ def test_get_benchmarks_unauthenticated_real_repo_artifacts(test_env) -> None:
     assert resp.status_code == 200
     data = resp.json()
 
-    assert set(data.keys()) == {"protocol_v1", "v1", "v2", "ood_webcam_check"}
+    assert set(data.keys()) == {"protocol_v1", "image_v1", "v1", "v2", "ood_webcam_check"}
+    assert set(data["image_v1"].keys()) == {"baseline", "onnx_benchmark"}
+    assert data["image_v1"]["baseline"]["experiment"] == "image_protocol_v1_140k_genimage_b0"
+    assert data["image_v1"]["baseline"]["external_test_metrics"]["n"] == 2000
+    assert data["image_v1"]["onnx_benchmark"]["parity_passed"] is True
     assert set(data["protocol_v1"].keys()) == {
         "release_manifest",
         "aggregate",

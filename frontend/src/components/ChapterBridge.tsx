@@ -53,23 +53,18 @@ export default function ChapterBridge({
 
       const rect = wrapper.getBoundingClientRect();
       const totalScroll = Math.max(1, wrapper.offsetHeight - window.innerHeight);
-      // Map vertical scroll through the runway to [0, 1] with smooth easeInOutCubic feel.
       const raw = clamp(-rect.top / totalScroll, 0, 1);
       const eased = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
 
       track.style.transform = `translate3d(${(-eased * 100).toFixed(3)}%, 0, 0)`;
 
       if (outPanelRef.current) {
-        const outOpacity = 1 - eased * 0.72;
-        const outScale = 1 - eased * 0.04;
-        outPanelRef.current.style.opacity = outOpacity.toFixed(3);
-        outPanelRef.current.style.transform = `scale(${outScale.toFixed(4)})`;
+        outPanelRef.current.style.opacity = (1 - eased * 0.72).toFixed(3);
+        outPanelRef.current.style.transform = `scale(${(1 - eased * 0.04).toFixed(4)})`;
       }
       if (inPanelRef.current) {
-        const inOpacity = 0.28 + eased * 0.72;
-        const inScale = 0.96 + eased * 0.04;
-        inPanelRef.current.style.opacity = inOpacity.toFixed(3);
-        inPanelRef.current.style.transform = `scale(${inScale.toFixed(4)})`;
+        inPanelRef.current.style.opacity = (0.28 + eased * 0.72).toFixed(3);
+        inPanelRef.current.style.transform = `scale(${(0.96 + eased * 0.04).toFixed(4)})`;
       }
       if (progressRef.current) {
         progressRef.current.style.transform = `scaleX(${raw.toFixed(4)})`;
@@ -93,37 +88,39 @@ export default function ChapterBridge({
   return (
     <div
       ref={wrapperRef}
-      className="vs-runway relative my-10"
+      className="vs-runway relative my-6"
       role="region"
       aria-label={`Horizontal scroll transition from ${currentTitle} to ${nextTitle}`}
     >
       <div className="vs-runway-sticky">
-        {/* Ambient spotlight behind the gliding transition */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(50rem_28rem_at_50%_50%,rgba(167,139,250,0.12),transparent_68%)]"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(48rem 26rem at 50% 50%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 68%)",
+          }}
         />
 
         <div className="vs-runway-viewport relative w-full overflow-hidden">
           <div ref={trackRef} className="vs-runway-track">
-            {/* Panel 1: Exiting chapter */}
             <div className="flex w-full shrink-0 items-center justify-center px-6 sm:px-10">
               <div
                 ref={outPanelRef}
                 className="mx-auto flex w-full max-w-4xl flex-col items-center text-center will-change-transform"
               >
-                <p className="font-mono text-[11px] tracking-[0.24em] text-zinc-500 uppercase">
+                <p className="font-mono text-[10px] font-semibold tracking-[0.24em] text-[var(--dim)] uppercase">
                   Chapter {currentEyebrow} Complete
                 </p>
-                <h2 className="font-display mt-3 text-5xl tracking-tight text-zinc-100 sm:text-7xl md:text-8xl">
+                <h2 className="font-display mt-3 text-5xl tracking-tight text-[var(--fg)] uppercase sm:text-7xl md:text-8xl">
                   {currentTitle}
                 </h2>
-                <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-base">
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--dim)] sm:text-base">
                   {currentTagline}
                 </p>
-                <div className="mt-8 flex items-center gap-3 font-mono text-[11px] tracking-[0.18em] text-[#b8a9f5] uppercase">
+                <div className="mt-8 flex items-center gap-3 font-mono text-[10px] font-semibold tracking-[0.18em] text-[var(--acc)] uppercase">
                   <span>Keep scrolling</span>
-                  <span aria-hidden="true" className="text-base leading-none">
+                  <span aria-hidden="true" className="text-sm leading-none">
                     &rarr;
                   </span>
                   <span>{nextTitle}</span>
@@ -131,27 +128,26 @@ export default function ChapterBridge({
               </div>
             </div>
 
-            {/* Panel 2: Incoming chapter */}
             <div className="flex w-full shrink-0 items-center justify-center px-6 sm:px-10">
               <div
                 ref={inPanelRef}
                 className="mx-auto flex w-full max-w-4xl flex-col items-center text-center will-change-transform"
               >
-                <p className="font-mono text-[11px] tracking-[0.24em] text-[#b8a9f5] uppercase">
+                <p className="font-mono text-[10px] font-semibold tracking-[0.24em] text-[var(--acc)] uppercase">
                   Chapter {nextEyebrow}
                 </p>
-                <h2 className="font-display mt-3 bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-5xl tracking-tight text-transparent sm:text-7xl md:text-8xl">
+                <h2 className="font-display mt-3 text-5xl tracking-tight text-[var(--fg)] uppercase sm:text-7xl md:text-8xl">
                   {nextTitle}
                 </h2>
-                <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-300 sm:text-base">
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--fg-soft)] sm:text-base">
                   {nextDescription}
                 </p>
 
-                <div className="mt-7 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-6 py-4 backdrop-blur-sm">
-                  <p className="font-mono text-3xl font-semibold tabular-nums tracking-tight text-white sm:text-4xl">
+                <div className="cz-card mt-7 rounded-2xl px-6 py-4">
+                  <p className="font-mono text-3xl font-semibold tabular-nums tracking-tight text-[var(--fg)] sm:text-4xl">
                     {nextStatValue}
                   </p>
-                  <p className="mt-1 font-mono text-[10px] tracking-[0.16em] text-zinc-400 uppercase">
+                  <p className="mt-1 font-mono text-[10px] tracking-[0.16em] text-[var(--dim)] uppercase">
                     {nextStatLabel}
                   </p>
                 </div>
@@ -160,7 +156,7 @@ export default function ChapterBridge({
                   {previewChips.map((chip) => (
                     <span
                       key={chip}
-                      className="rounded-full border border-white/[0.09] bg-[#141418]/80 px-3 py-1 font-mono text-[10px] text-zinc-300"
+                      className="cz-pill px-3.5 py-1 font-mono text-[10px] font-semibold tracking-[0.06em] text-[var(--fg-soft)]"
                     >
                       {chip}
                     </span>
@@ -170,7 +166,7 @@ export default function ChapterBridge({
                 <button
                   type="button"
                   onClick={() => onJump(nextTargetId)}
-                  className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-6 text-xs font-semibold text-[#111114] transition-transform hover:scale-[1.02] hover:bg-zinc-200"
+                  className="cz-cta mt-8 inline-flex min-h-11 items-center gap-2 px-7 text-[11px]"
                 >
                   <span>Enter {nextTitle}</span>
                   <span aria-hidden="true">&darr;</span>
@@ -180,17 +176,20 @@ export default function ChapterBridge({
           </div>
         </div>
 
-        {/* Hairline scroll-scrubbed progress bar */}
         <div className="pointer-events-none absolute right-6 bottom-8 left-6 mx-auto flex max-w-md items-center gap-3">
-          <span className="font-mono text-[10px] text-zinc-500">{currentEyebrow}</span>
-          <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/[0.12]">
+          <span className="font-mono text-[10px] tabular-nums text-[var(--dim)]">
+            {currentEyebrow}
+          </span>
+          <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-[var(--bd)]">
             <div
               ref={progressRef}
-              className="h-full w-full origin-left bg-gradient-to-r from-[#b8a9f5] to-white will-change-transform"
+              className="h-full w-full origin-left bg-[var(--acc)] will-change-transform"
               style={{ transform: "scaleX(0)" }}
             />
           </div>
-          <span className="font-mono text-[10px] text-zinc-200">{nextEyebrow}</span>
+          <span className="font-mono text-[10px] tabular-nums text-[var(--fg)]">
+            {nextEyebrow}
+          </span>
         </div>
       </div>
     </div>
