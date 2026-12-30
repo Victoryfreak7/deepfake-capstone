@@ -332,8 +332,9 @@ class ONNXDeepfakeEngine:
             raise ValueError(f"Unable to decode image: {path.name}")
 
         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        bbox = self.detector.detect(bgr) if hasattr(self.detector, "detect") else None
-        if bbox is None:
+        img_h, img_w = rgb.shape[:2]
+        box = self.detector.detect_largest_face(bgr)
+        if box is None:
             return InferenceOutput(
                 model_version=self.model_version,
                 status="no_face",
@@ -343,22 +344,16 @@ class ONNXDeepfakeEngine:
                 segments=[],
                 metadata={
                     "media_type": "image",
-                    "width": int(rgb.shape[1]),
-                    "height": int(rgb.shape[0]),
+                    "width": int(img_w),
+                    "height": int(img_h),
                     "face_detected": False,
                     "note": "No analyzable face detected in image.",
                 },
             ).to_dict()
 
-        x, y, w, h = bbox
-        img_h, img_w = rgb.shape[:2]
-        pad_x = int(round(w * self.face_margin))
-        pad_y = int(round(h * self.face_margin))
-        x0 = max(0, x - pad_x)
-        y0 = max(0, y - pad_y)
-        x1 = min(img_w, x + w + pad_x)
-        y1 = min(img_h, y + h + pad_y)
-        crop = rgb[y0:y1, x0:x1]
+        expanded = box.expand(self.face_margin, img_w, img_h)
+        ys, xs = expanded.as_slices()
+        crop = rgb[ys, xs]
         if crop.size == 0:
             crop = rgb
 

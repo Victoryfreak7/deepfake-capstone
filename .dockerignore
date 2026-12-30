@@ -18,6 +18,7 @@ HANDOVER.md
 **/*.npz
 ml/data
 ml/results_protocol_v1/checkpoints
+ml/results_images/checkpoints
 ml/results/checkpoints
 ml/results_v2/checkpoints
 artifacts/local_dev

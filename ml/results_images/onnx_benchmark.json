@@ -1,0 +1,13 @@
+{
+  "model": "image_baseline_efficientnet_b0",
+  "backbone": "efficientnet_b0",
+  "checkpoint_sha256": "fe5d14e2f1ec5e81d917c21d45d7f3b0a521285cee0a3f1bc40fabbb9638a401",
+  "onnx_filename": "image_baseline_v1.onnx",
+  "onnx_sha256": "a092c590def13ab5a6fa6fc7b39d657cafbd30d642ffb464a55e615e6fb13cb3",
+  "fp32_size_mb": 15.2683,
+  "image_size": 224,
+  "logit_parity_max_abs_diff": 3.816187381744385e-05,
+  "prob_parity_max_abs_diff": 9.5367431640625e-06,
+  "parity_atol": 0.00025,
+  "parity_passed": true
+}

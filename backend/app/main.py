@@ -37,6 +37,26 @@ async def lifespan(_app: FastAPI):
         )
         storage = get_storage_backend(settings)
         storage.download_file(settings.onnx_model_blob_key.strip(), Path(settings.onnx_model_path))
+    if (
+        (settings.storage_backend or "").strip().lower() == "vercel_blob"
+        and settings.image_onnx_model_blob_key.strip()
+        and settings.image_onnx_model_path.strip()
+        and not Path(settings.image_onnx_model_path).is_file()
+    ):
+        from backend.app.core.model_release import _sha256
+
+        img_dest = Path(settings.image_onnx_model_path.strip())
+        logger.info(
+            "Fetching private image ONNX artifact '%s' from Vercel Blob to %s",
+            settings.image_onnx_model_blob_key,
+            img_dest,
+        )
+        storage = get_storage_backend(settings)
+        storage.download_file(settings.image_onnx_model_blob_key.strip(), img_dest)
+        expected = settings.image_onnx_model_sha256.lower().strip()
+        if expected and _sha256(img_dest) != expected:
+            img_dest.unlink(missing_ok=True)
+            raise RuntimeError("Downloaded image ONNX artifact failed SHA-256 verification.")
     if settings.environment == "production":
         verify_runtime_release(settings)
     if settings.environment not in {"test"}:

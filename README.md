@@ -26,9 +26,10 @@ flowchart LR
 
 | Evaluation | ROC-AUC | What it shows |
 |---|---:|---|
-| FF++ test, EfficientNet-B0 baseline | **0.9844** | Single-clip in-domain test (shipped model) |
+| FF++ test, EfficientNet-B0 baseline | **0.9844** | Single-clip in-domain test (shipped video model) |
 | FF++ test, dual-stream VTT ablation | 0.9332 | Single-clip test; fusion trailed baseline |
 | Untouched Celeb-DF v2, EfficientNet-B0 | **0.7539** | Overlapping-clip (`top_k_mean`) cross-dataset drop |
+| Still images, unseen `VQDM` + `Wukong` | **0.8269** | `0.9975 → 0.8269` AUC (`97.4% → 49.1%` recall) |
 
 **Failure is measurable:** with the same overlapping-clip scoring on both splits, ROC-AUC fell from **0.9896** on FF++ validation to **0.7539** on Celeb-DF v2 (−0.2357). On Celeb-DF v2, the shipped threshold (`0.64`) flagged **80 of 178 real videos (44.9%, ~45%)** as manipulated (vs 10 of 140, 7.1%, on FF++ validation). At the stricter threshold chosen for 95% fake recall on FF++ validation (`0.83`), the false-positive rate rose from 2.14% on FF++ validation to **26.40%** on Celeb-DF v2.
 

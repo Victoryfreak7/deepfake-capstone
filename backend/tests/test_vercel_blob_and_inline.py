@@ -186,3 +186,81 @@ def test_lifespan_downloads_private_blob_model_before_verify(tmp_path: Path, mon
 
     asyncio.run(_run())
     get_settings.cache_clear()
+
+
+def test_execute_job_routes_images_to_dedicated_image_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import numpy as np
+    from PIL import Image
+
+    from backend.app.db.models import Job, User
+    from backend.app.worker.tasks import execute_job
+
+    db_file = tmp_path / "img_route.db"
+    engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestingSession = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(bind=engine)
+
+    img_file = tmp_path / "sample.png"
+    Image.fromarray(np.full((64, 64, 3), 128, dtype=np.uint8)).save(img_file)
+    fake_img_onnx = tmp_path / "image_baseline_v1.onnx"
+    fake_img_onnx.write_bytes(b"placeholder")
+
+    class _MemStorage:
+        def download_file(self, _key: str, destination: Path) -> None:
+            destination.write_bytes(img_file.read_bytes())
+
+    class _StubImageEngine:
+        def predict_image(self, _path: Path) -> dict[str, object]:
+            return {
+                "model_version": "image-v1-140k-genimage-b0",
+                "status": "ok",
+                "verdict": "likely_authentic",
+                "probability": 0.11,
+                "stream_scores": {"appearance": 0.11, "motion": None},
+                "segments": [],
+                "metadata": {"media_type": "image", "crop_mode": "full_image"},
+            }
+
+    def _fail_video_engine(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("Video engine must not be loaded when dedicated image model exists")
+
+    monkeypatch.setattr("backend.app.worker.tasks._get_engine", _fail_video_engine)
+    monkeypatch.setattr("backend.app.worker.tasks._get_image_engine", lambda *_a, **_kw: _StubImageEngine())
+
+    settings = Settings(
+        environment="development",
+        storage_backend="local_dev",
+        execution_mode="inline",
+        database_url=f"sqlite:///{db_file}",
+        image_onnx_model_path=str(fake_img_onnx),
+        jwt_secret_key="test-secret-key-with-at-least-32-chars!!",
+    )
+
+    from datetime import datetime, timedelta, timezone
+
+    db = TestingSession()
+    try:
+        now = datetime.now(timezone.utc)
+        user = User(id="u1", email="img@example.com", password_hash="hash")
+        job = Job(
+            id="j_img",
+            owner_id="u1",
+            storage_key="uploads/u1/j_img/source.png",
+            derived_prefix="derived/u1/j_img",
+            status="queued",
+            model_version="placeholder",
+            consent_at=now,
+            expires_at=now + timedelta(hours=24),
+        )
+        db.add_all([user, job])
+        db.commit()
+
+        done = execute_job("j_img", db, _MemStorage(), settings)  # type: ignore[arg-type]
+        assert done.status == "completed"
+        assert done.model_version == "image-v1-140k-genimage-b0"
+        assert done.result_json is not None
+        assert done.result_json["metadata"]["crop_mode"] == "full_image"
+    finally:
+        db.close()

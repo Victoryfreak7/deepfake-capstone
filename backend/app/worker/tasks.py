@@ -77,6 +77,33 @@ def _get_engine(
     )
 
 
+@lru_cache(maxsize=2)
+def _get_image_engine(
+    onnx_path: str,
+    model_version: str,
+    threshold: float,
+    image_size: int,
+    face_margin: float,
+    face_detector: str,
+    yunet_model_path: str,
+    face_score_threshold: float,
+    min_face_size: int,
+):
+    from ml.src.inference.image_engine import ImageONNXEngine
+
+    return ImageONNXEngine(
+        onnx_path=onnx_path,
+        model_version=model_version,
+        threshold=threshold,
+        image_size=image_size,
+        face_margin=face_margin,
+        face_detector=face_detector,
+        yunet_model_path=yunet_model_path,
+        face_score_threshold=face_score_threshold,
+        min_face_size=min_face_size,
+    )
+
+
 def execute_job(
     job_id: str,
     db: Session,
@@ -109,35 +136,54 @@ def execute_job(
                 max_fps=settings.max_video_fps,
             )
 
-            infer_engine = engine
-            if infer_engine is None:
-                onnx_path = Path(settings.onnx_model_path)
-                if settings.environment == "local_dev" and not onnx_path.exists():
-                    logger.info("Auto-generating tiny dummy ONNX model for local_dev at %s", onnx_path)
-                    ensure_dummy_onnx_model(onnx_path)
-                infer_engine = _get_engine(
-                    str(onnx_path),
-                    settings.model_version,
-                    settings.inference_threshold,
-                    settings.inference_temperature,
-                    settings.inference_num_frames,
-                    settings.inference_clip_stride,
+            img_onnx = (
+                Path(settings.image_onnx_model_path.strip())
+                if settings.image_onnx_model_path.strip()
+                else None
+            )
+            if is_image_extension(suffix) and engine is None and img_onnx is not None and img_onnx.is_file():
+                image_engine = _get_image_engine(
+                    str(img_onnx),
+                    settings.image_model_version,
+                    settings.image_inference_threshold,
                     settings.inference_image_size,
                     settings.inference_face_margin,
-                    settings.inference_min_detected_frames,
-                    settings.inference_clip_aggregation,
-                    settings.inference_top_k_fraction,
-                    settings.inference_uncertain_low,
-                    settings.inference_uncertain_high,
                     settings.inference_face_detector,
                     settings.inference_yunet_model_path,
                     settings.inference_face_score_threshold,
                     settings.inference_min_face_size,
                 )
-            if is_image_extension(suffix):
-                result = infer_engine.predict_image(local_video)
+                result = image_engine.predict_image(local_video)
             else:
-                result = infer_engine.predict_video(local_video)
+                infer_engine = engine
+                if infer_engine is None:
+                    onnx_path = Path(settings.onnx_model_path)
+                    if settings.environment == "local_dev" and not onnx_path.exists():
+                        logger.info("Auto-generating tiny dummy ONNX model for local_dev at %s", onnx_path)
+                        ensure_dummy_onnx_model(onnx_path)
+                    infer_engine = _get_engine(
+                        str(onnx_path),
+                        settings.model_version,
+                        settings.inference_threshold,
+                        settings.inference_temperature,
+                        settings.inference_num_frames,
+                        settings.inference_clip_stride,
+                        settings.inference_image_size,
+                        settings.inference_face_margin,
+                        settings.inference_min_detected_frames,
+                        settings.inference_clip_aggregation,
+                        settings.inference_top_k_fraction,
+                        settings.inference_uncertain_low,
+                        settings.inference_uncertain_high,
+                        settings.inference_face_detector,
+                        settings.inference_yunet_model_path,
+                        settings.inference_face_score_threshold,
+                        settings.inference_min_face_size,
+                    )
+                if is_image_extension(suffix):
+                    result = infer_engine.predict_image(local_video)
+                else:
+                    result = infer_engine.predict_video(local_video)
             c2pa_meta = inspect_c2pa_metadata(local_video)
             meta = result.setdefault("metadata", {})
             if isinstance(meta, dict):

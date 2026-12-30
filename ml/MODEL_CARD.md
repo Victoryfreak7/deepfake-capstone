@@ -96,6 +96,17 @@ Every numeric metric in this model card is populated exclusively from saved eval
 - **Night-time low-light clip (single example, not a rate):** A separate self-recorded authentic night-time MacBook `.mov` clip scored **`0.9680`** on `baseline-v3-ffpp-celebdf` (`likely_manipulated` — confirmed false positive).
 - **Takeaway:** Moving from `48` real DFDC videos to `720` real FF++ videos markedly lowered real-clip mean probability (`0.3114` baseline, `0.1157` VTT), though `top_k_mean(0.25)` remains sensitive to outlier clips (`max 0.9243`). A single clip is not a benchmark; use `scripts/eval_authentic_cohort.py` across 50–100 consented clips for cohort-level FP/abstention rates.
 
+## 10b. Still-Image Cross-Generator Study (`ml/results_images/`)
+- **Experiment:** `image_protocol_v1_140k_genimage_b0` (`timm` `efficientnet_b0`, `224×224`, seed `42`, best epoch `3`, early stop epoch `7`).
+- **Leak-free split (`69,000` balanced images; `rvf10k` excluded to prevent `140k` leakage; Celeb-DF v2 untouched):**
+  - `train` (`50,000`: `25k` real / `25k` fake), `val` (`8,500`), `test` (`8,500`) from `xhlulu/140k-real-and-fake-faces` (official splits) + 5 `tiny-genimage` generators (`sdv5`, `midjourney`, `adm`, `glide`, `biggan`).
+  - `external_test` (`2,000`: `1,000` real / `1,000` fake) from **strictly unseen** `tiny-genimage` generators (`vqdm` + `wukong`).
+- **Metrics @ frozen val-F1 threshold `0.52` (`ml/results_images/image_baseline.json`):**
+  - `val` (`8,500`): ROC-AUC **`0.9974`**, PR-AUC `0.9973`, F1 `0.9803`, Recall `0.9753`, Spec `0.9854`, FPR `1.46%` (`[[4188, 62], [105, 4145]]`).
+  - `test` (`8,500`): ROC-AUC **`0.9975`**, PR-AUC `0.9976`, F1 `0.9799`, Recall `0.9744`, Spec `0.9856`, FPR `1.44%` (`[[4189, 61], [109, 4141]]`).
+  - `external_test` (`2,000`, unseen `vqdm` + `wukong`): ROC-AUC **`0.8269`** (`Δ = -0.1706`), PR-AUC `0.8565`, F1 `0.6402`, Recall **`0.4910`** (`509/1000` missed fakes), Spec `0.9570`, FPR **`4.30%`** (`[[957, 43], [509, 491]]`).
+- **ONNX Export (`ml/results_images/onnx_benchmark.json`):** FP32 `artifacts/image_baseline_v1.onnx` (`15.2683 MB`, SHA-256 `a092c590def13ab5a6fa6fc7b39d657cafbd30d642ffb464a55e615e6fb13cb3`, checkpoint SHA-256 `fe5d14e2f1ec5e81d917c21d45d7f3b0a521285cee0a3f1bc40fabbb9638a401`, `logit_diff = 3.82e-05`, `prob_diff = 9.54e-06`, `passed = true`).
+
 ## 11. Limitations & Uses This Model Must NOT Be Trusted For
 - **Not forensic or legal proof:** Scores reflect statistical patterns learned from finite datasets and must never be used as sole evidence in court, employment, disciplinary, law-enforcement, or journalistic verification decisions.
 - **Domain shift sensitivity:** Performance can degrade substantially on unseen synthesis generators (e.g., newer diffusion/face-reenactment methods) and unseen real webcam capture conditions not represented in training.

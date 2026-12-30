@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     inference_uncertain_low: float = 0.35
     inference_uncertain_high: float = 0.65
 
+    # Optional dedicated still-image model (routes .jpg/.jpeg/.png/.webp when present)
+    image_model_version: str = "image-v1-140k-genimage-b0"
+    image_onnx_model_path: str = ""
+    image_onnx_model_blob_key: str = ""
+    image_onnx_model_sha256: str = ""
+    image_inference_threshold: float = 0.52
+
     # Storage & execution mode overrides (defaults preserve S3 + RQ behavior)
     storage_backend: str = ""  # "", "s3", "local_dev", "vercel_blob"
     execution_mode: str = ""  # "", "rq", "local_bg", "inline"
