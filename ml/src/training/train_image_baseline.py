@@ -22,7 +22,7 @@ from PIL import Image
 from sklearn.metrics import average_precision_score, confusion_matrix, f1_score, roc_auc_score
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from torchvision import transforms
-from tqdm.auto import tqdm
+from tqdm import tqdm
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 CLASS_TO_LABEL = {"real": 0, "fake": 1}
@@ -124,10 +124,12 @@ def predict_loader(
     device: torch.device,
     desc: str = "eval",
 ) -> Tuple[np.ndarray, np.ndarray]:
+    import sys
+
     model.eval()
     ys: List[np.ndarray] = []
     probs: List[np.ndarray] = []
-    for x, y in tqdm(loader, desc=desc, dynamic_ncols=True, leave=False):
+    for x, y in tqdm(loader, desc=desc, file=sys.stdout, mininterval=2.0, dynamic_ncols=False, leave=False):
         x = x.to(device, non_blocking=True)
         logits = model(x).squeeze(-1)
         p = torch.sigmoid(logits).cpu().numpy()
@@ -174,14 +176,23 @@ def main() -> None:
     train_loader = DataLoader(train_ds, batch_size=bs, sampler=sampler, num_workers=nw, pin_memory=True)
     val_loader = DataLoader(val_ds, batch_size=bs, shuffle=False, num_workers=nw, pin_memory=True)
 
+    import sys
+
     import timm
 
+    print(
+        f"[init] train={len(train_items)} val={len(val_items)} test={len(test_items)} "
+        f"external_test={len(ext_items)} bs={bs} num_workers={nw}",
+        flush=True,
+    )
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"[init] device={device} loading backbone={exp['backbone']}...", flush=True)
     model = timm.create_model(
         exp["backbone"],
         pretrained=bool(exp.get("pretrained", True)),
         num_classes=1,
     ).to(device)
+    print("[init] backbone ready, starting training...", flush=True)
 
     optimizer = torch.optim.AdamW(
         model.parameters(),
@@ -202,8 +213,14 @@ def main() -> None:
         model.train()
         total_loss = 0.0
         seen = 0
-        pbar = tqdm(train_loader, desc=f"Epoch {epoch:02d}/{total_epochs} [train]", dynamic_ncols=True)
-        for x, y in pbar:
+        pbar = tqdm(
+            train_loader,
+            desc=f"Epoch {epoch:02d}/{total_epochs} [train]",
+            file=sys.stdout,
+            mininterval=2.0,
+            dynamic_ncols=False,
+        )
+        for step, (x, y) in enumerate(pbar, start=1):
             x = x.to(device, non_blocking=True)
             y_f = y.float().to(device, non_blocking=True)
             y_smooth = y_f * (1.0 - smoothing) + 0.5 * smoothing
@@ -217,6 +234,11 @@ def main() -> None:
             total_loss += float(loss.item()) * len(y)
             seen += len(y)
             pbar.set_postfix(loss=f"{total_loss / seen:.4f}")
+            if step == 1 or step % 100 == 0:
+                print(
+                    f"[ep {epoch:02d}/{total_epochs}] step {step}/{len(train_loader)} loss={total_loss / seen:.4f}",
+                    flush=True,
+                )
 
         yv, pv = predict_loader(model, val_loader, device, desc=f"Epoch {epoch:02d}/{total_epochs} [val]")
         val_auc = float(roc_auc_score(yv, pv)) if len(np.unique(yv)) == 2 else 0.0
