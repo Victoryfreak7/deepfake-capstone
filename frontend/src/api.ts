@@ -159,7 +159,7 @@ export async function createJob(
   });
 }
 
-function uploadPutWithProgress(
+function uploadPutAttempt(
   url: string,
   contentType: string,
   file: File,
@@ -168,6 +168,7 @@ function uploadPutWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url, true);
+    xhr.timeout = 180_000;
     xhr.setRequestHeader("Content-Type", contentType);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
@@ -180,12 +181,43 @@ function uploadPutWithProgress(
         resolve();
         return;
       }
-      reject(new Error(`Private storage upload failed with status ${xhr.status}`));
+      const raw = (xhr.responseText || "").trim().slice(0, 200);
+      const err = new ApiError(
+        `Private storage upload failed (${xhr.status})${raw ? `: ${raw}` : "."}`,
+        xhr.status,
+      );
+      reject(err);
     };
-    xhr.onerror = () => reject(new Error("Network error uploading file to storage."));
-    xhr.onabort = () => reject(new Error("Upload was aborted."));
+    xhr.onerror = () =>
+      reject(new ApiError("Network error uploading file to storage (connection dropped).", 0));
+    xhr.ontimeout = () =>
+      reject(new ApiError("Storage upload timed out after 3 minutes.", 408));
+    xhr.onabort = () => reject(new ApiError("Upload was aborted.", -1));
     xhr.send(file);
   });
+}
+
+async function uploadPutWithProgress(
+  url: string,
+  contentType: string,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<void> {
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await uploadPutAttempt(url, contentType, file, onProgress);
+      return;
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : -1;
+      const retryable = status === 0 || status === 408 || status === 429 || status >= 500;
+      if (!retryable || attempt === maxAttempts) {
+        throw err;
+      }
+      onProgress(0);
+      await new Promise((r) => window.setTimeout(r, 1200 * attempt));
+    }
+  }
 }
 
 export async function uploadToPresignedPost(
