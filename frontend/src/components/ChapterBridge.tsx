@@ -112,7 +112,7 @@ export default function ChapterBridge({
                 <p className="font-mono text-[10px] font-semibold tracking-[0.24em] text-[var(--dim)] uppercase">
                   Chapter {currentEyebrow} Complete
                 </p>
-                <h2 className="font-display mt-3 text-5xl tracking-tight text-[var(--fg)] uppercase sm:text-7xl md:text-8xl">
+                <h2 className="font-display mt-3 text-[clamp(1.55rem,7.2vw,5.6rem)] tracking-tight text-[var(--fg)] uppercase">
                   {currentTitle}
                 </h2>
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--dim)] sm:text-base">
@@ -136,7 +136,7 @@ export default function ChapterBridge({
                 <p className="font-mono text-[10px] font-semibold tracking-[0.24em] text-[var(--acc)] uppercase">
                   Chapter {nextEyebrow}
                 </p>
-                <h2 className="font-display mt-3 text-5xl tracking-tight text-[var(--fg)] uppercase sm:text-7xl md:text-8xl">
+                <h2 className="font-display mt-3 text-[clamp(1.55rem,7.2vw,5.6rem)] tracking-tight text-[var(--fg)] uppercase">
                   {nextTitle}
                 </h2>
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--fg-soft)] sm:text-base">

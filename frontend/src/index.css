@@ -286,7 +286,7 @@ body {
 .cz-lens-core {
   position: absolute;
   top: calc(12.5% - 48px);
-  left: 52%;
+  left: 76%;
   width: 96px;
   height: 96px;
   transform: translateX(-50%);
@@ -303,7 +303,7 @@ body {
   width: 56px;
   height: 56px;
   top: calc(12.5% - 28px);
-  left: 72%;
+  left: 76%;
   background: radial-gradient(
     circle,
     #110912 0%,
@@ -318,7 +318,7 @@ body {
 .cz-lens-ring-lg {
   position: absolute;
   top: calc(12.5% - 120px);
-  left: 52%;
+  left: 76%;
   width: 240px;
   height: 240px;
   transform: translateX(-50%);

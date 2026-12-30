@@ -49,19 +49,19 @@ export default function StrataSection() {
               Anatomy of a Screening
             </p>
             <h2 className="mt-4 leading-[0.94] tracking-tight text-[var(--fg)]">
-              <span className="font-display block text-[clamp(2.4rem,6vw,4.9rem)] uppercase">
+              <span className="font-display block text-[clamp(1.85rem,6vw,4.9rem)] uppercase">
                 LAYERS
               </span>
-              <span className="font-serif-editorial italic block text-[clamp(2.6rem,6.4vw,5.2rem)] text-[var(--fg-soft)]">
+              <span className="font-serif-editorial italic block text-[clamp(2.1rem,6.4vw,5.2rem)] text-[var(--fg-soft)]">
                 of a detector,
               </span>
-              <span className="font-display block text-[clamp(2.4rem,6vw,4.9rem)] uppercase">
+              <span className="font-display block text-[clamp(1.85rem,6vw,4.9rem)] uppercase">
                 READ FROM
               </span>
-              <span className="font-serif-editorial italic block text-[clamp(2.6rem,6.4vw,5.2rem)] text-[var(--acc)]">
+              <span className="font-serif-editorial italic block text-[clamp(2.1rem,6.4vw,5.2rem)] text-[var(--acc)]">
                 the surface
               </span>
-              <span className="font-display block text-[clamp(2.4rem,6vw,4.9rem)] uppercase">
+              <span className="font-display block text-[clamp(1.85rem,6vw,4.9rem)] uppercase">
                 DOWN.
               </span>
             </h2>

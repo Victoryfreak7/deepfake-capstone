@@ -23,8 +23,8 @@ export default function AboutLimitsView() {
           Chapter 03 · Methodology, Guardrails &amp; Colophon
         </p>
         <h2 className="leading-[0.95] text-[var(--fg)]">
-          <span className="font-display text-[clamp(2.4rem,6vw,4.8rem)] uppercase">LIMITS</span>{" "}
-          <span className="font-serif-editorial italic text-[clamp(2.6rem,6.4vw,5.2rem)] text-[var(--acc)]">
+          <span className="font-display text-[clamp(1.85rem,6vw,4.8rem)] uppercase">LIMITS</span>{" "}
+          <span className="font-serif-editorial italic text-[clamp(2.1rem,6.4vw,5.2rem)] text-[var(--acc)]">
             &amp; colophon.
           </span>
         </h2>
