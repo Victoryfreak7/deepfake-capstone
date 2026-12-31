@@ -52,7 +52,7 @@ def _classify_verdict(prob: float, threshold: float = DEFAULT_THRESHOLD) -> str:
 
 
 @app.cls(
-    gpu="L4",
+    gpu="T4",
     image=image,
     volumes={"/weights": weights_vol},
     secrets=[modal.Secret.from_name("veritasscan-modal-auth")],
