@@ -1,7 +1,9 @@
-"""Serverless Modal L4 GPU inference endpoint for the DINOv2-L + OpenCLIP-L ensemble.
+"""Serverless Modal CPU inference endpoint for the DINOv2-L + OpenCLIP-L ensemble.
 
-Holds both frozen ViT-L backbones (~2.4 GB FP16 VRAM total) plus the 19 KB linear probe heads
+Holds both frozen ViT-L backbones (~2.4 GB FP32 RAM total) plus the 19 KB linear probe heads
 trained in ml/src/training/distill_image_ensemble.py (`teacher_ensemble_heads.pt`).
+Runs on CPU by default so it deploys without a GPU payment method (switch `gpu=None` to
+`gpu="T4"` or `gpu="L4"` for faster inference once a payment method is attached).
 Scores still images directly (YuNet face crop not required for non-face GenImage scenes) and
 returns the ensemble probability alongside per-backbone scores for transparency.
 
@@ -52,12 +54,14 @@ def _classify_verdict(prob: float, threshold: float = DEFAULT_THRESHOLD) -> str:
 
 
 @app.cls(
-    gpu="T4",
+    gpu=None,
+    cpu=4.0,
+    memory=8192,
     image=image,
     volumes={"/weights": weights_vol},
     secrets=[modal.Secret.from_name("veritasscan-modal-auth")],
     scaledown_window=60,
-    timeout=120,
+    timeout=180,
 )
 class EnsembleScorer:
     @modal.enter()
