@@ -24,6 +24,11 @@ from typing import Any
 
 import modal
 
+try:
+    from fastapi import Request
+except ImportError:  # Local env without fastapi installed
+    Request = Any  # type: ignore[misc,assignment]
+
 APP_NAME = "veritasscan-ensemble-gpu"
 WEIGHTS_VOLUME_NAME = "veritasscan-weights"
 HEADS_PATH = Path("/weights/teacher_ensemble_heads.pt")
@@ -164,7 +169,7 @@ class EnsembleScorer:
         }
 
     @modal.fastapi_endpoint(method="POST")
-    async def infer(self, request: modal.Request) -> dict[str, Any]:
+    async def infer(self, request: Request) -> dict[str, Any]:
         from fastapi import HTTPException
 
         expected = os.environ.get("MODAL_API_KEY", "").strip()
