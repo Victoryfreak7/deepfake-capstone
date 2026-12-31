@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     image_onnx_model_sha256: str = ""
     image_inference_threshold: float = 0.52
 
+    # Optional Modal L4 GPU endpoint for the v2 DINOv2-L + OpenCLIP-L still-image ensemble
+    modal_image_endpoint_url: str = ""
+    modal_image_api_key: str = ""
+
     # Storage & execution mode overrides (defaults preserve S3 + RQ behavior)
     storage_backend: str = ""  # "", "s3", "local_dev", "vercel_blob"
     execution_mode: str = ""  # "", "rq", "local_bg", "inline"

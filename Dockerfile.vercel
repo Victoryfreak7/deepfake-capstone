@@ -37,6 +37,7 @@ COPY ml/results /app/ml/results
 COPY ml/results_v2 /app/ml/results_v2
 COPY ml/results_protocol_v1 /app/ml/results_protocol_v1
 COPY ml/results_images /app/ml/results_images
+COPY ml/results_images_v2/distill_report.json /app/ml/results_images_v2/distill_report.json
 COPY configs /app/configs
 # Fetch Apache-2.0 YuNet face detector and verify its pinned SHA-256 (not committed to Git).
 RUN mkdir -p /app/models/models /tmp/models \

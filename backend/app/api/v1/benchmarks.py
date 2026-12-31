@@ -43,6 +43,7 @@ class ProtocolV1Benchmarks(BaseModel):
 class ImageV1Benchmarks(BaseModel):
     baseline: Optional[Dict[str, Any]] = None
     onnx_benchmark: Optional[Dict[str, Any]] = None
+    distill_v2: Optional[Dict[str, Any]] = None
 
 
 class OODWebcamScores(BaseModel):
@@ -153,6 +154,7 @@ def get_benchmarks(repo_root: Path = Depends(get_repo_root)) -> BenchmarksRespon
         image_v1=ImageV1Benchmarks(
             baseline=_load_sanitized_json(image_dir / "image_baseline.json"),
             onnx_benchmark=_load_sanitized_json(image_dir / "onnx_benchmark.json"),
+            distill_v2=_load_sanitized_json(repo_root / "ml" / "results_images_v2" / "distill_report.json"),
         ),
         v1=V1Benchmarks(
             baseline=_load_sanitized_json(v1_dir / "baseline.json"),

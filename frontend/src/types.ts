@@ -343,9 +343,31 @@ export interface ImageOnnxBenchmark {
   parity_passed: boolean;
 }
 
+export interface ImageProbeReport {
+  model: string;
+  threshold_selected_on: string;
+  threshold: number;
+  val_metrics: ImageSplitMetrics;
+  test_metrics?: ImageSplitMetrics;
+  external_test_metrics?: ImageSplitMetrics;
+}
+
+export interface ImageDistillV2Report {
+  experiment: string;
+  seed: number;
+  aug_views: number;
+  probes: Record<string, ImageProbeReport>;
+  distilled_student: ImageProbeReport & {
+    backbone: string;
+    kd_alpha: number;
+    kd_temperature: number;
+  };
+}
+
 export interface ImageV1Benchmarks {
   baseline: ImageBaselineReport | null;
   onnx_benchmark: ImageOnnxBenchmark | null;
+  distill_v2?: ImageDistillV2Report | null;
 }
 
 export interface BenchmarksResponse {

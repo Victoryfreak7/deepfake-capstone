@@ -792,6 +792,92 @@ export default function BenchmarksView() {
               <span className="text-[var(--fg-soft)]">{imgOnnx.onnx_sha256.slice(0, 12)}…</span>
             </p>
           )}
+
+          {imgV1?.distill_v2 && (
+            <div className="mt-6 border-t border-[var(--bd)] pt-5">
+              <p className="font-mono text-[10px] font-semibold tracking-[0.16em] text-[var(--acc)] uppercase">
+                v2 Upgrade Study · DINOv2-L + OpenCLIP-L vs. Distilled Student (Unseen VQDM + Wukong)
+              </p>
+              <div className="vs-focus-frame mt-3">
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Image v2 ensemble versus distilled student table"
+                  className="vs-table-scroll"
+                >
+                  <table className="vs-table w-full min-w-[700px] text-left">
+                    <thead>
+                      <tr className="font-mono text-[10px] tracking-wider text-[var(--dim)] uppercase">
+                        <th className="vs-sticky-col pb-2 pl-2 pr-4 font-medium">Model</th>
+                        <th className="pb-2 pr-4 font-medium">Thr</th>
+                        <th className="pb-2 pr-4 font-medium">Test AUC</th>
+                        <th className="pb-2 pr-4 font-medium">Unseen AUC</th>
+                        <th className="pb-2 pr-4 font-medium">Recall</th>
+                        <th className="pb-2 pr-4 font-medium">FPR</th>
+                        <th className="pb-2 font-medium">Missed Fakes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="font-mono text-xs tabular-nums">
+                      {[
+                        { label: "DINOv2-L linear probe", rep: imgV1.distill_v2.probes.dinov2_l, best: false },
+                        { label: "OpenCLIP-L linear probe", rep: imgV1.distill_v2.probes.clip_l, best: false },
+                        {
+                          label: "DINOv2-L + OpenCLIP-L ensemble",
+                          rep: imgV1.distill_v2.probes.teacher_ensemble,
+                          best: true,
+                        },
+                        {
+                          label: "Distilled EfficientNet-B0 student",
+                          rep: imgV1.distill_v2.distilled_student,
+                          best: false,
+                        },
+                      ]
+                        .filter((row) => row.rep?.external_test_metrics)
+                        .map(({ label, rep, best }) => {
+                          const ext = rep.external_test_metrics!;
+                          return (
+                            <tr
+                              key={label}
+                              className="border-t border-[var(--bd-subtle)]"
+                              style={best ? { background: "var(--ok-bg)" } : undefined}
+                            >
+                              <td
+                                className="vs-sticky-col py-2.5 pl-2 pr-4 font-sans font-medium"
+                                style={{ color: best ? "var(--ok)" : "var(--fg)" }}
+                              >
+                                {label}
+                              </td>
+                              <td className="py-2.5 pr-4 text-[var(--dim)]">{rep.threshold.toFixed(2)}</td>
+                              <td className="py-2.5 pr-4 text-[var(--fg-soft)]">
+                                {fmt(rep.test_metrics?.roc_auc)}
+                              </td>
+                              <td
+                                className="py-2.5 pr-4 font-semibold"
+                                style={{ color: best ? "var(--ok)" : ext.roc_auc < 0.83 ? "var(--err)" : "var(--fg)" }}
+                              >
+                                {fmt(ext.roc_auc)}
+                              </td>
+                              <td className="py-2.5 pr-4 text-[var(--fg)]">{fmtPct(ext.recall, 1)}</td>
+                              <td className="py-2.5 pr-4 text-[var(--dim)]">{fmtPct(ext.fpr, 1)}</td>
+                              <td className="py-2.5 text-[var(--fg-soft)]">
+                                {ext.confusion_matrix[1][0]} / {ext.confusion_matrix[1][0] + ext.confusion_matrix[1][1]}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <p className="badge-ok mt-3 rounded-xl px-3.5 py-2 text-xs">
+                <strong>Key finding:</strong> Combining frozen DINOv2-L + OpenCLIP-L lifted unseen
+                VQDM+Wukong ROC-AUC from <strong>0.8269 → 0.9586</strong> (+0.1317) and cut missed
+                fakes <strong>5× (509 → 101)</strong>. Distilling into EfficientNet-B0 dropped back
+                to <strong>0.7950</strong>, proving capacity-limited CNNs cannot hold
+                foundation-model invariances — serve the ensemble on GPU via Modal instead.
+              </p>
+            </div>
+          )}
         </section>
       ) : (
         <section className="cz-card rounded-2xl p-5">

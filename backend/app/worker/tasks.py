@@ -104,6 +104,25 @@ def _get_image_engine(
     )
 
 
+def _score_image_via_modal(image_path: Path, settings: Settings) -> Optional[dict]:
+    """Call optional Modal L4 GPU endpoint for v2 DINOv2-L + OpenCLIP-L image scoring."""
+    url = (settings.modal_image_endpoint_url or "").strip()
+    api_key = (settings.modal_image_api_key or "").strip()
+    if not url or not api_key:
+        return None
+    import httpx
+
+    with httpx.Client(timeout=120.0) as client:
+        resp = client.post(
+            url,
+            content=image_path.read_bytes(),
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/octet-stream"},
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        return payload if isinstance(payload, dict) else None
+
+
 def execute_job(
     job_id: str,
     db: Session,
@@ -141,7 +160,14 @@ def execute_job(
                 if settings.image_onnx_model_path.strip()
                 else None
             )
-            if is_image_extension(suffix) and engine is None and img_onnx is not None and img_onnx.is_file():
+            modal_res = (
+                _score_image_via_modal(local_video, settings)
+                if is_image_extension(suffix) and engine is None
+                else None
+            )
+            if modal_res is not None:
+                result = modal_res
+            elif is_image_extension(suffix) and engine is None and img_onnx is not None and img_onnx.is_file():
                 image_engine = _get_image_engine(
                     str(img_onnx),
                     settings.image_model_version,

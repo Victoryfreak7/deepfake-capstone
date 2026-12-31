@@ -106,6 +106,10 @@ Every numeric metric in this model card is populated exclusively from saved eval
   - `test` (`8,500`): ROC-AUC **`0.9975`**, PR-AUC `0.9976`, F1 `0.9799`, Recall `0.9744`, Spec `0.9856`, FPR `1.44%` (`[[4189, 61], [109, 4141]]`).
   - `external_test` (`2,000`, unseen `vqdm` + `wukong`): ROC-AUC **`0.8269`** (`Δ = -0.1706`), PR-AUC `0.8565`, F1 `0.6402`, Recall **`0.4910`** (`509/1000` missed fakes), Spec `0.9570`, FPR **`4.30%`** (`[[957, 43], [509, 491]]`).
 - **ONNX Export (`ml/results_images/onnx_benchmark.json`):** FP32 `artifacts/image_baseline_v1.onnx` (`15.2683 MB`, SHA-256 `a092c590def13ab5a6fa6fc7b39d657cafbd30d642ffb464a55e615e6fb13cb3`, checkpoint SHA-256 `fe5d14e2f1ec5e81d917c21d45d7f3b0a521285cee0a3f1bc40fabbb9638a401`, `logit_diff = 3.82e-05`, `prob_diff = 9.54e-06`, `passed = true`).
+- **v2 Multi-Backbone Ensemble & Distillation (`ml/results_images_v2/distill_report.json`):**
+  - Frozen `DINOv2-L` (`vit_large_patch14_dinov2.lvd142m`) + `OpenCLIP-L` (`vit_large_patch14_clip_224.laion2b`) probes with `1` robustly-augmented training view (JPEG, low-light, blur, downscale).
+  - Unseen `VQDM + Wukong` (`n=2,000`): `DINOv2-L` **`0.8937`** (`79.4%` rec) · `OpenCLIP-L` **`0.9083`** (`77.8%` rec) · **Ensemble `0.9586`** (`89.9%` rec, `10.3%` FPR, `101/1000` missed fakes, `Δ = -0.0289` vs test `0.9875`) · Distilled `EfficientNet-B0` student **`0.7950`** (`56.8%` rec — rejected; v1 `0.8269` retained on CPU).
+  - **Serving:** `modal_app.py` serves the `0.9586` ensemble on a scale-to-zero Modal `L4` GPU (optional via `MODAL_IMAGE_ENDPOINT_URL` + `MODAL_IMAGE_API_KEY`).
 
 ## 11. Limitations & Uses This Model Must NOT Be Trusted For
 - **Not forensic or legal proof:** Scores reflect statistical patterns learned from finite datasets and must never be used as sole evidence in court, employment, disciplinary, law-enforcement, or journalistic verification decisions.
